@@ -14,6 +14,7 @@ import { useRosterStore } from './store/useRosterStore';
 import { useRankingsStore } from './store/useRankingsStore';
 import { useBuilderStore, mechFolderFor } from './store/useBuilderStore';
 import { useRoute } from './hooks/useRoute';
+import type { ViewId } from './config/routes';
 import './assets/css/palette.css';
 import './assets/css/components.css';
 import './assets/css/calculator.css';
@@ -32,6 +33,16 @@ let startupLoad: Promise<void> | null = null;
 export default function App() {
   const [{ view: currentView, step: activeStep, guideCharacter }, navigate] = useRoute();
   const [isLoaded, setIsLoaded] = useState(false);
+  // Page key: a nav click starts the page over.
+  const [visit, setVisit] = useState(0);
+
+  // Nav bar and home page links open a page's default view.
+  const openPage = (view: ViewId) => {
+    if (view === 'rankings') useRankingsStore.getState().resetView();
+    if (view === 'builder') useBuilderStore.getState().setActiveChar(null);
+    setVisit(v => v + 1);
+    navigate(view);
+  };
 
   // Reloads the Builder's open entity if it changed. `force`: reload regardless.
   const refreshActiveBuilderItem = async (force = false) => {
@@ -77,9 +88,9 @@ export default function App() {
 
   return (
     <div id="app-layout">
-      <Header currentView={currentView} onNavClick={navigate} guideCharacter={guideCharacter} />
+      <Header currentView={currentView} onNavClick={openPage} guideCharacter={guideCharacter} />
 
-      {currentView === 'landing' && <LandingPage onNavigate={navigate} dataReady={isLoaded} />}
+      {currentView === 'landing' && <LandingPage onNavigate={openPage} dataReady={isLoaded} />}
 
       {currentView !== 'landing' && !isLoaded && (
         <div className="flex-center" style={{ flex: 1, color: 'var(--accent)' }}>
@@ -103,11 +114,11 @@ export default function App() {
         </div>
       )}
 
-      {isLoaded && currentView === 'builder' && <MechanicsBuilder />}
+      {isLoaded && currentView === 'builder' && <MechanicsBuilder key={visit} />}
 
-      {isLoaded && currentView === 'rankings' && <RotationRankingsPage />}
+      {isLoaded && currentView === 'rankings' && <RotationRankingsPage key={visit} />}
 
-      {isLoaded && currentView === 'guide' && <CharacterGuidePage character={guideCharacter} />}
+      {isLoaded && currentView === 'guide' && <CharacterGuidePage key={visit} character={guideCharacter} />}
 
       {isLoaded && currentView === 'about' && <AboutPage />}
 

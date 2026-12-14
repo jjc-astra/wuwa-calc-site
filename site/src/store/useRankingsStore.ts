@@ -91,6 +91,8 @@ interface RankingsState {
   setActiveWindow: (window: DpsWindowKey) => void;
   setSearchTags: (searchTags: string[]) => void;
   togglePin: (entry: RankingEntry) => void;
+  // Default search, filters and window; pins stay.
+  resetView: () => void;
   setFilters: (filters: RankingFilters) => void;
 
   // Persisted; reset to 1 on filter changes.
@@ -116,6 +118,7 @@ export const useRankingsStore = create<RankingsState>()(
   filters: DEFAULT_RANKING_FILTERS,
   setActiveWindow: (activeWindow) => set({ activeWindow }),
   setSearchTags: (searchTags) => set({ searchTags }),
+  resetView: () => set({ searchTags: [], filters: DEFAULT_RANKING_FILTERS, activeWindow: 'twoMin', page: 1 }),
   togglePin: ({ id, r0Slots = [] }) => set(({ pins }) => {
     const key = entryKey({ id, r0Slots });
     const others = pins.filter(pin => entryKey(pin) !== key);

@@ -61,7 +61,7 @@ export const DIAGRAMS = {
     GT["goTo: pushState (unless<br/>already there) + route event"]:::ui --> EV
     EV["route event /<br/>popstate"]:::ui --> P{"parseRoute:<br/>first path segment"}
     P -->|"calculator"| PC["step from the path, else the<br/>remembered one; saved to<br/>wuwa_calc_last_step"]:::data
-    P -->|"guide"| PG["character from the path, saved to<br/>wuwa_calc_last_guide_character<br/>(a bare /guide/ clears it)"]:::data
+    P -->|"guide"| PG["character from the path<br/>(none: the library)"]:::data
     P -->|"builder, rankings,<br/>about"| PO["that view"]
     P -->|"empty or<br/>unknown"| PL["landing"]
     PC --> V
@@ -915,7 +915,7 @@ export const DIAGRAMS = {
   `,
   dataPersistence: `
     graph LR
-    LSt[("<b>localStorage</b> via safeLocalStorage (quota errors swallowed)<br/>wuwa_calc_team_cache: team + enemy<br/>wuwa_calc_rotation_cache: rows, undo + redo, settings, last results<br/>wuwa_builder_cache: Builder edit log<br/>wuwa_calc_rotation_history: Calculate history<br/>wuwa_calc_pinned_comparison: pinned rotation<br/>wuwa_rankings_ui_cache: filters, page, window<br/>wuwa_guide_selection: guide config per character<br/>wuwa_calc_last_step, wuwa_calc_last_guide_character")]:::data
+    LSt[("<b>localStorage</b> via safeLocalStorage (quota errors swallowed)<br/>wuwa_calc_team_cache: team + enemy<br/>wuwa_calc_rotation_cache: rows, undo + redo, settings, last results<br/>wuwa_builder_cache: Builder edit log<br/>wuwa_calc_rotation_history: Calculate history<br/>wuwa_calc_pinned_comparison: pinned rotation<br/>wuwa_rankings_ui_cache: filters, page, window<br/>wuwa_guide_selection: guide config per character<br/>wuwa_calc_last_step")]:::data
     IDB[("<b>IndexedDB</b> via idbStore (failures read as empty)<br/>wuwa-calc / guide-cache: guide results per character")]:::data
     Push["push to main, or run by<br/>the data repo's Action"]:::data --> CI["GitHub Actions: npm ci, npm run build<br/>(tsc -b + vite build; virtual:calc-version<br/>hashes src/**/*.ts for the guide cache), then<br/>the data repo's data/ + images/ copied into dist"]:::data
     CI --> Pages["GitHub Pages"]:::data

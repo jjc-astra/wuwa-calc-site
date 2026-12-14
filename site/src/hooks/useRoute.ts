@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { VIEW_IDS, PAGE_META, viewPath, calculatorPath, guidePath, guideCharacterMeta } from '../config/routes';
+import { VIEW_IDS, PAGE_META, viewPath, calculatorPath, guideCharacterMeta } from '../config/routes';
 import type { ViewId } from '../config/routes';
 
 // Last Calculator step, for bare "/calculator/" visits.
 const LAST_STEP_KEY = 'wuwa_calc_last_step';
-// Last open Character Guide character; cleared by a bare "/guide/".
-const LAST_GUIDE_KEY = 'wuwa_calc_last_guide_character';
 
 // pushState fires no event, so goTo() dispatches this.
 const ROUTE_CHANGE_EVENT = 'wuwa-route-change';
@@ -25,10 +23,9 @@ function readStored(key: string): string | null {
   }
 }
 
-function writeStored(key: string, value: string | null): void {
+function writeStored(key: string, value: string): void {
   try {
-    if (value === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, value);
+    localStorage.setItem(key, value);
   } catch {
     // Storage unavailable.
   }
@@ -54,7 +51,6 @@ function parseRoute(): Route {
   const view = VIEW_IDS.includes(parts[0] as ViewId) ? (parts[0] as ViewId) : 'landing';
   if (view === 'guide') {
     const guideCharacter = parts[1] ? decodeURIComponent(parts[1]) : undefined;
-    writeStored(LAST_GUIDE_KEY, guideCharacter ?? null);
     return { view, step: 1, guideCharacter };
   }
   if (view !== 'calculator') return { view, step: 1 };
@@ -104,7 +100,7 @@ export function useRoute(): [Route, (view: ViewId, step?: 1 | 2) => void] {
   const navigate = (view: ViewId, step?: 1 | 2) => {
     // No step: use the remembered one.
     const resolvedStep = step ?? (view === 'calculator' ? getLastStep() : 1);
-    goTo(view === 'guide' ? guidePath(readStored(LAST_GUIDE_KEY) ?? undefined) : routePath(view, resolvedStep));
+    goTo(routePath(view, resolvedStep));
   };
 
   return [route, navigate];
