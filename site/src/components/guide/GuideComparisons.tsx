@@ -1,4 +1,4 @@
-// Sequence, Weapon and Echo comparisons.
+// Team, Sequence, Weapon and Echo comparisons.
 import React from 'react';
 import { ComparisonTable } from './ComparisonTable';
 import type { ComparisonRow } from './ComparisonTable';
@@ -6,10 +6,12 @@ import { RangeSlider } from '../common/RangeSlider';
 import { IconSelect } from '../common/IconSelect';
 import { SegmentedToggle } from '../common/SegmentedToggle';
 import type { RangeValue } from '../common/RangeSlider';
+import { tip } from '../../utils/Common';
 import { IMAGE_FOLDERS } from '../../data/db';
+import { ROTATION_TYPE_LABELS, rotationTypeKey } from '../../data/rotationTypes';
 import { metricValue, rankEndpoints, weaponsForUnit } from './guideModel';
 import { selectableOptions } from '../../utils/selectableContent';
-import type { GuideJob, GuideMeasure, GuideScope, SequenceDef, WeaponDef, EchoDef, EchoSetDef, EchoBuild, EchoCompare } from './guideModel';
+import type { GuideJob, GuideMeasure, GuideScope, SequenceDef, WeaponDef, EchoDef, EchoSetDef, EchoBuild, EchoCompare, GuideConfig, TeamDef } from './guideModel';
 import type { GuideSummaries } from './useGuideCalc';
 
 interface SectionProps {
@@ -27,6 +29,44 @@ const scopeLabel = (scope: GuideScope) => (scope === 'team' ? 'Team' : 'Personal
 const rowValue = (summaries: GuideSummaries, job: GuideJob, unit: string, measure: GuideMeasure) => {
   const summary = summaries.get(job.key);
   return summary ? metricValue(summary, unit, measure) : undefined;
+};
+
+// --- Teams --------------------------------------------------------------------------------
+
+export const TeamComparison: React.FC<SectionProps & { defs: TeamDef[]; onSelect: (config: GuideConfig) => void }> = ({
+  unit, measure, summaries, defs, onSelect
+}) => {
+  const baselineJob = defs.find(def => def.isCurrent)?.job;
+  const rows: ComparisonRow[] = defs
+    .map(def => ({
+      key: def.group.key,
+      label: def.group.label,
+      labelTooltip: def.group.label,
+      values: [rowValue(summaries, def.job, unit, measure)],
+      tag: ROTATION_TYPE_LABELS[rotationTypeKey(def.group.rotationType)],
+      isSelected: def.isCurrent,
+      error: summaries.error(def.job.key)
+    }))
+    // Best first; pending last.
+    .sort((a, b) => (b.values[0] ?? -1) - (a.values[0] ?? -1));
+
+  return (
+    <div className="results-card guide-cmp-card guide-team-cmp">
+      <div className="results-card-header">
+        <span {...tip('Units on the selected team keep their investment; others are S0R1')}>Team Comparison ({scopeLabel(measure.scope)})</span>
+      </div>
+      <ComparisonTable
+        columns={[{ label: scopeLabel(measure.scope) }]}
+        rows={rows}
+        unitLabel={measure.metric.toUpperCase()}
+        baseline={baselineJob ? rowValue(summaries, baselineJob, unit, measure) : undefined}
+        onSelectRow={key => {
+          const def = defs.find(d => d.group.key === key);
+          if (def) onSelect(def.config);
+        }}
+      />
+    </div>
+  );
 };
 
 // --- Sequences ----------------------------------------------------------------------------

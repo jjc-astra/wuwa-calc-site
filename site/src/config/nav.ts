@@ -15,6 +15,18 @@ export interface NavItem {
 // Main pages, in nav order.
 export const NAV_ITEMS: NavItem[] = [
   {
+    id: 'guide',
+    label: 'Character Guide',
+    description: 'Compare a character’s teams, sequences, weapons and echoes.',
+    icon: GuideIcon
+  },
+  {
+    id: 'rankings',
+    label: 'Rotation Rankings',
+    description: 'See every team’s DPS side by side, then open any of them in the guide.',
+    icon: RankingsIcon
+  },
+  {
     id: 'calculator',
     label: 'Rotation Calculator',
     description: 'Build a team rotation and calculate its total damage output.',
@@ -25,17 +37,5 @@ export const NAV_ITEMS: NavItem[] = [
     label: 'Mechanics Builder',
     description: 'Author and edit the DSL-driven character mechanics used by the calculator.',
     icon: BuilderIcon
-  },
-  {
-    id: 'rankings',
-    label: 'Rotation Rankings',
-    description: 'Leaderboards comparing optimized rotations across teams and characters.',
-    icon: RankingsIcon
-  },
-  {
-    id: 'guide',
-    label: 'Character Guide',
-    description: 'In-depth character build and team recommendations.',
-    icon: GuideIcon
   }
 ];

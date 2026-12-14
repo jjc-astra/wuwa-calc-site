@@ -111,12 +111,12 @@ export function defaultConfig(groups: GuideTeamGroup[]): GuideConfig | null {
   return group ? s0r1Config(group) : null;
 }
 
-// A ranking entry's own investment.
-export const configFromEntry = (group: GuideTeamGroup, entry: GuideEntry): GuideConfig => ({
+// A ranking entry's own investment, with r0Slots on their R0 weapon.
+export const configFromEntry = (group: GuideTeamGroup, entry: GuideEntry, r0Slots: number[] = []): GuideConfig => ({
   groupKey: group.key,
-  slots: entry.team.map(slot => ({
+  slots: entry.team.map((slot, i) => ({
     sequence: Number(slot.sequence) || 0,
-    weapon: slot.weapon,
+    weapon: (r0Slots.includes(i) && slot.character && r0WeaponFor(slot.character, slot.mode)) || slot.weapon,
     rank: Number(slot.rank) || 1,
     setSignature: slot.character ? setSignatureOf(slot) : undefined
   }))
@@ -281,6 +281,32 @@ const withSlot = (config: GuideConfig, unitIdx: number, patch: Partial<GuideConf
   ...config,
   slots: config.slots.map((s, i) => (i === unitIdx ? { ...s, ...patch } : s))
 });
+
+export interface TeamDef {
+  group: GuideTeamGroup;
+  config: GuideConfig;
+  job: GuideJob;
+  isCurrent: boolean;
+}
+
+// Each is a calc; the rest are in the guide's Rankings.
+const MAX_TEAM_ROWS = 8;
+
+/** The unit's best teams. Units on the selected team keep its investment; others are S0R1. */
+export function teamDefs(groups: GuideTeamGroup[], current: GuideConfig, selectedJob: GuideJob): TeamDef[] {
+  const invested = new Map(selectedJob.team.map((slot, i) => [slot.character, current.slots[i]]));
+  return groups
+    .filter((group, i) => i < MAX_TEAM_ROWS || group.key === current.groupKey)
+    .map(group => {
+      if (group.key === current.groupKey) return { group, config: current, job: selectedJob, isCurrent: true };
+      const base = s0r1Config(group);
+      const config = { ...base, slots: base.slots.map((slot, i) => {
+        const character = group.entries[0].team[i].character;
+        return (character && invested.get(character)) || slot;
+      }) };
+      return { group, config, job: jobForConfig(group, config), isCurrent: false };
+    });
+}
 
 export interface SequenceDef {
   sequence: number;

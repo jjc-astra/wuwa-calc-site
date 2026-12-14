@@ -2,13 +2,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { RotationTypeBadge, RankingTagBadges } from '../rankings/RankingRow';
 import { useRankedResults } from '../rankings/useRankedResults';
+import { useRankingsStore } from '../../store/useRankingsStore';
 import type { RankingEntry } from '../../store/useRankingsStore';
 import { DataLoader } from '../../utils/DataLoader';
-import { charThemeVars, tip } from '../../utils/Common';
+import { charThemeVars, tip, TooltipManager } from '../../utils/Common';
 import { IMAGE_FOLDERS, SIM_CONSTANTS } from '../../data/db';
-import { guidePath } from '../../config/routes';
+import { guidePath, linkedRotation, viewPath } from '../../config/routes';
 import { goTo } from '../../hooks/useRoute';
 import { AvatarIcon } from '../common/AvatarIcon';
+import { RouteLink } from '../common/RouteLink';
+import { RankingsIcon } from '../common/icons';
+import { CharacterSwitcher } from './CharacterSwitcher';
 import { LibraryCard, LibrarySection, LibrarySearchInput, matchesLibrarySearch } from '../common/LibraryGrid';
 import { IconSelect } from '../common/IconSelect';
 import { Dropdown } from '../common/Dropdown';
@@ -24,10 +28,10 @@ import type { DpsWindowKey } from '../../types/results';
 import { RotationTimeline } from '../timeline/RotationTimeline';
 import { GuideRankings } from './GuideRankings';
 import { EchoStatsPanel } from './EchoStatsPanel';
-import { SequenceComparison, WeaponComparison, EchoComparison } from './GuideComparisons';
+import { TeamComparison, SequenceComparison, WeaponComparison, EchoComparison } from './GuideComparisons';
 import {
   FULL_RANK_RANGE, groupTeams, defaultConfig, configFromEntry, findGroupFor, weaponsForUnit,
-  guideView, isValidConfig, setBuildOptions, setSignatureOfJob
+  guideView, teamDefs, isValidConfig, setBuildOptions, setSignatureOfJob
 } from './guideModel';
 import { useGuideSelectionStore } from '../../store/useGuideSelectionStore';
 import { selectableOptions } from '../../utils/selectableContent';
@@ -66,10 +70,14 @@ interface GuideLibraryProps {
   rankedCharacters: Set<string>;
 }
 
-// Characters without a ranked rotation are dimmed.
+// Ranked characters first; the rest are dimmed.
 const GuideLibrary: React.FC<GuideLibraryProps> = ({ status, error, rankedCharacters }) => {
   const [search, setSearch] = useState('');
-  const characters = Object.keys(DataLoader.characterDB).filter(name => matchesLibrarySearch(name, search));
+  const matches = Object.keys(DataLoader.characterDB).filter(name => matchesLibrarySearch(name, search));
+  const sections = [
+    { title: 'Characters', isRanked: true, characters: matches.filter(name => rankedCharacters.has(name)) },
+    { title: 'Not Ranked Yet', isRanked: false, characters: matches.filter(name => !rankedCharacters.has(name)) }
+  ];
 
   return (
     <div className="guide-page">
@@ -77,24 +85,21 @@ const GuideLibrary: React.FC<GuideLibraryProps> = ({ status, error, rankedCharac
       <div className="guide-library-scroll">
         {status === 'error' && <div className="results-empty">Failed to load rankings: {error}</div>}
         {status !== 'ready' && status !== 'error' && <div className="results-empty">Loading rankings...</div>}
-        {status === 'ready' && characters.length > 0 && (
-          <LibrarySection title="Characters">
-            {characters.map(name => {
-              const isRanked = rankedCharacters.has(name);
-              return (
-                <LibraryCard
-                  key={name}
-                  itemName={name}
-                  imgFolder={IMAGE_FOLDERS.CHARACTERS}
-                  rarity={DataLoader.characterDB[name]?.rarity || 5}
-                  dimmed={!isRanked}
-                  dimmedTooltip="No ranked rotations yet"
-                  onClick={() => { if (isRanked) goTo(guidePath(name)); }}
-                />
-              );
-            })}
+        {status === 'ready' && sections.map(({ title, isRanked, characters }) => characters.length > 0 && (
+          <LibrarySection key={title} title={title}>
+            {characters.map(name => (
+              <LibraryCard
+                key={name}
+                itemName={name}
+                imgFolder={IMAGE_FOLDERS.CHARACTERS}
+                rarity={DataLoader.characterDB[name]?.rarity || 5}
+                dimmed={!isRanked}
+                dimmedTooltip="No ranked rotations yet"
+                onClick={() => { if (isRanked) goTo(guidePath(name)); }}
+              />
+            ))}
           </LibrarySection>
-        )}
+        ))}
       </div>
     </div>
   );
@@ -121,8 +126,14 @@ const GuideContent: React.FC<GuideContentProps> = ({ character, entries, guideEn
   // Reopen the last selection.
   const saved = useGuideSelectionStore(s => s.selections[character]);
   const setSelection = useGuideSelectionStore(s => s.setSelection);
+  const [linkedConfig] = useState(() => {
+    const { id, r0Slots } = linkedRotation(window.location.search);
+    const linked = guideEntries.find(e => e.id === id);
+    const linkedGroup = linked && findGroupFor(groups, linked);
+    return linked && linkedGroup ? configFromEntry(linkedGroup, linked, r0Slots) : null;
+  });
   const [selection, setSelectionState] = useState<GuideSelection>(() => ({
-    config: saved?.config && isValidConfig(saved.config, groups) ? saved.config : null,
+    config: linkedConfig ?? (saved?.config && isValidConfig(saved.config, groups) ? saved.config : null),
     rankRange: saved?.rankRange ?? FULL_RANK_RANGE,
     addedWeapons: saved?.addedWeapons ?? [],
     showInputs: saved?.showInputs ?? true
@@ -132,6 +143,12 @@ const GuideContent: React.FC<GuideContentProps> = ({ character, entries, guideEn
     setSelectionState(next);
     setSelection(character, next);
   };
+  // A linked rotation applies once, then later picks take over.
+  useEffect(() => {
+    if (linkedConfig) setSelection(character, selection);
+    if (window.location.search) history.replaceState(null, '', window.location.pathname);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const { config: picked, rankRange } = selection;
   const addedWeapons = useMemo(() => selection.addedWeapons ?? [], [selection.addedWeapons]);
   const setPicked = (config: GuideConfig | null) => updateSelection({ config });
@@ -160,7 +177,11 @@ const GuideContent: React.FC<GuideContentProps> = ({ character, entries, guideEn
   const defaultJob = defaultView?.selectedJob ?? null;
 
   // Shown view first, then the default view (also the Rankings baseline).
-  const allJobs = useMemo(() => [...(view?.jobs ?? []), ...(defaultView?.jobs ?? [])], [view, defaultView]);
+  const teamDefList = useMemo(() => (config && view ? teamDefs(groups, config, view.selectedJob) : []), [groups, config, view]);
+  const allJobs = useMemo(
+    () => [...teamDefList.map(d => d.job), ...(view?.jobs ?? []), ...(defaultView?.jobs ?? [])],
+    [teamDefList, view, defaultView]
+  );
 
   const isDefaultConfig = !picked || JSON.stringify(picked) === JSON.stringify(defaultCfg);
   const cacheReady = useGuideCache(character, guideEntries, allJobs);
@@ -180,8 +201,20 @@ const GuideContent: React.FC<GuideContentProps> = ({ character, entries, guideEn
   const showEntry = (entry: RankingEntry) => {
     const guideEntry = guideEntries.find(e => e.id === entry.id);
     const entryGroup = findGroupFor(groups, entry);
-    if (entryGroup && guideEntry) setPicked(configFromEntry(entryGroup, guideEntry));
+    if (entryGroup && guideEntry) setPicked(configFromEntry(entryGroup, guideEntry, entry.r0Slots));
     document.querySelector('.guide-page-body')?.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // A teammate's guide, on this same team and investment.
+  const openTeammate = (name: string) => {
+    const theirs = useGuideSelectionStore.getState().selections[name];
+    setSelection(name, { ...theirs, rankRange: theirs?.rankRange ?? FULL_RANK_RANGE, config });
+    goTo(guidePath(name));
+  };
+
+  const openRankings = () => {
+    useRankingsStore.setState({ searchTags: [character], page: 1 });
+    goTo(viewPath('rankings'));
   };
 
   const isStale = full.status === 'loading';
@@ -199,6 +232,12 @@ const GuideContent: React.FC<GuideContentProps> = ({ character, entries, guideEn
         {summaries.pending > 0 && (
           <span className="guide-progress">Calculating {summaries.total - summaries.pending} / {summaries.total}</span>
         )}
+        <div className="guide-hero-actions">
+          <CharacterSwitcher placeholder="Switch Character" current={character} />
+          <RouteLink className="base-btn text-xs" href={viewPath('rankings')} onNavigate={openRankings}>
+            <RankingsIcon size={14} /> View in Rankings
+          </RouteLink>
+        </div>
       </div>
 
       {full.status === 'error' && <div className="results-empty">Calculation failed: {full.error}</div>}
@@ -210,6 +249,8 @@ const GuideContent: React.FC<GuideContentProps> = ({ character, entries, guideEn
             <GuideConfigPanel
               group={group}
               config={config}
+              unit={character}
+              onOpenTeammate={openTeammate}
               selectedJob={selectedJob}
               isDefault={isDefaultConfig}
               onSlotChange={updateSlot}
@@ -253,6 +294,7 @@ const GuideContent: React.FC<GuideContentProps> = ({ character, entries, guideEn
               />
               <DpsWindowSelect value={dpsWindow} onChange={setDpsWindow} />
             </div>
+            <TeamComparison unit={character} measure={measure} summaries={summaries} defs={teamDefList} onSelect={setPicked} />
             <div className="guide-pair-weighted">
               <SequenceComparison
                 unit={character}
@@ -325,6 +367,8 @@ const GuideContent: React.FC<GuideContentProps> = ({ character, entries, guideEn
 interface GuideConfigPanelProps {
   group: GuideTeamGroup;
   config: GuideConfig;
+  unit: string;
+  onOpenTeammate: (name: string) => void;
   selectedJob: GuideJob;
   isDefault: boolean;
   onSlotChange: (slotIdx: number, patch: Partial<GuideConfig['slots'][number]>) => void;
@@ -335,7 +379,7 @@ const SEQUENCE_OPTIONS = Array.from({ length: SIM_CONSTANTS.MAX_SEQUENCE + 1 }, 
 const RANK_OPTIONS = Array.from({ length: SIM_CONSTANTS.MAX_RANK }, (_, r) => ({ value: String(r + 1), label: `R${r + 1}` }));
 
 // The selected team's investment.
-const GuideConfigPanel: React.FC<GuideConfigPanelProps> = ({ group, config, selectedJob, isDefault, onSlotChange, onReset }) => {
+const GuideConfigPanel: React.FC<GuideConfigPanelProps> = ({ group, config, unit, onOpenTeammate, selectedJob, isDefault, onSlotChange, onReset }) => {
   const team = group.entries[0].team;
   const results = useRankedResults(selectedJob.entry);
 
@@ -361,8 +405,22 @@ const GuideConfigPanel: React.FC<GuideConfigPanelProps> = ({ group, config, sele
           return (
             <div key={i} className="guide-config-slot" style={charThemeVars(DataLoader.characterDB[slot.character]) as React.CSSProperties}>
               <div className="guide-config-slot-unit">
-                <AvatarIcon name={slot.character} folder={IMAGE_FOLDERS.CHARACTERS} className="avatar-sm" />
-                <span className="guide-config-slot-name" {...tip(slot.character)}>{slot.character}</span>
+                {slot.character === unit ? (
+                  <span className="guide-config-slot-link" {...tip(slot.character)}>
+                    <AvatarIcon name={slot.character} folder={IMAGE_FOLDERS.CHARACTERS} className="avatar-sm" />
+                    <span className="guide-config-slot-name">{slot.character}</span>
+                  </span>
+                ) : (
+                  <RouteLink
+                    className="guide-config-slot-link"
+                    href={guidePath(slot.character, selectedJob.entry.id)}
+                    onNavigate={() => { TooltipManager.hide(); onOpenTeammate(slot.character!); }}
+                    {...tip(`Open ${slot.character}'s guide with this team`)}
+                  >
+                    <AvatarIcon name={slot.character} folder={IMAGE_FOLDERS.CHARACTERS} className="avatar-sm" />
+                    <span className="guide-config-slot-name">{slot.character}</span>
+                  </RouteLink>
+                )}
                 <Dropdown
                   className="base-select text-xs guide-mini-select"
                   value={String(choice.sequence)}

@@ -1,19 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import type { ImageFolder } from '../../data/db';
-import { AvatarIcon } from './AvatarIcon';
+import { IconOptionPopup } from './IconOptionPopup';
+import type { IconSelectOption } from './IconOptionPopup';
 import { TooltipManager, tip } from '../../utils/Common';
 import { usePositionedSelectPopup } from '../../hooks/usePositionedSelectPopup';
-
-export interface IconSelectOption {
-  value: string;
-  // Display text when `value` is an id.
-  label?: string;
-  // Icon name, when it isn't `value`.
-  icon?: string;
-  disabled?: boolean;
-  disabledTooltip?: string;
-}
 
 interface IconSelectProps {
   value: string;
@@ -38,7 +28,6 @@ export const IconSelect: React.FC<IconSelectProps> = ({
   value, options, onChange, iconFolder, iconShape, placeholder, className = '', disabled = false, searchable = false,
   triggerContent, triggerTooltip
 }) => {
-  const avatarClass = iconShape === 'rect' ? 'avatar-sm avatar-rect' : 'avatar-sm';
   const [searchTerm, setSearchTerm] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -90,8 +79,18 @@ export const IconSelect: React.FC<IconSelectProps> = ({
       >
         {triggerContent ?? <span className="icon-select-trigger-label">{value || placeholder}</span>}
       </button>
-      {isOpen && createPortal(
-        <div className="icon-select-popup" ref={popupRef} style={popupPos}>
+      {isOpen && (
+        <IconOptionPopup
+          options={filteredOptions}
+          value={value}
+          iconFolder={iconFolder}
+          iconShape={iconShape}
+          activeIndex={activeIndex}
+          onActiveChange={setActiveIndex}
+          onSelect={i => selectOption(filteredOptions[i])}
+          popupRef={popupRef}
+          style={popupPos}
+        >
           {searchable && (
             <input
               ref={searchInputRef}
@@ -106,24 +105,7 @@ export const IconSelect: React.FC<IconSelectProps> = ({
           {searchable && filteredOptions.length === 0 && (
             <div className="icon-select-empty">No matches</div>
           )}
-          {filteredOptions.map((opt, i) => (
-            <div
-              key={opt.value}
-              className={`icon-select-option ${opt.value === value ? 'is-selected' : ''} ${i === activeIndex ? 'is-active' : ''} ${opt.disabled ? 'is-disabled' : ''}`}
-              onMouseEnter={e => {
-                setActiveIndex(i);
-                if (opt.disabled && opt.disabledTooltip) TooltipManager.show(e.currentTarget, opt.disabledTooltip);
-              }}
-              onMouseLeave={() => TooltipManager.hide()}
-              onMouseDown={e => e.preventDefault()}
-              onClick={() => selectOption(opt)}
-            >
-              <AvatarIcon name={opt.icon ?? opt.value} folder={iconFolder} className={avatarClass} />
-              <span className="icon-select-option-label">{opt.label ?? opt.value}</span>
-            </div>
-          ))}
-        </div>,
-        document.body
+        </IconOptionPopup>
       )}
     </div>
   );

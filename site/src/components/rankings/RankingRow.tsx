@@ -3,7 +3,8 @@ import { TeamPreview } from '../common/TeamPreview';
 import { StackedContributionBar } from './StackedContributionBar';
 import { ActionsMenuButton } from '../common/ActionsMenuButton';
 import { AvatarIcon } from '../common/AvatarIcon';
-import { CalculatorIcon, PinIcon } from '../common/icons';
+import { RouteLink } from '../common/RouteLink';
+import { ArrowUpIcon, CalculatorIcon, GuideIcon, PinIcon } from '../common/icons';
 import { IMAGE_FOLDERS } from '../../data/db';
 import { RankingTimelinePanel } from './RankingTimelinePanel';
 import { useRankedResults, rosterOf } from './useRankedResults';
@@ -13,11 +14,10 @@ import { DataLoader } from '../../utils/DataLoader';
 import { ROTATION_TYPE_LABELS, rotationTypeKey } from '../../data/rotationTypes';
 import type { RankingEntry } from '../../store/useRankingsStore';
 import type { DpsWindowKey, RankingTag, RotationIssues } from '../../types/results';
-import { escapeHtml, tip } from '../../utils/Common';
+import { escapeHtml, tip, TooltipManager } from '../../utils/Common';
 import { dpsFieldOf } from '../../data/dpsWindows';
 import { calculatorPath, guidePath } from '../../config/routes';
 import { goTo } from '../../hooks/useRoute';
-import type { ActionsMenuItem } from '../common/ActionsMenuButton';
 
 export const RotationTypeBadge: React.FC<{ type: RankingEntry['rotationType'] }> = ({ type }) => (
   <span className={`ranking-row-type-badge caps-tag pill-badge outline-badge ranking-row-type-${rotationTypeKey(type)}`}>{ROTATION_TYPE_LABELS[rotationTypeKey(type)]}</span>
@@ -44,20 +44,21 @@ export const RankingTagBadges: React.FC<{ tags?: RankingTag[]; issues?: Rotation
 );
 
 interface RankingRowProps {
-  rank: number;
+  // Null when outside the list (a pin the filters exclude).
+  rank: number | null;
   entry: RankingEntry;
   activeWindow: DpsWindowKey;
   maxDps: number;
   // % label baseline instead of the top entry.
   baselineDps?: number;
-  // Menu items above the standard ones.
-  leadingMenuItems?: ActionsMenuItem[];
-  // The guide being viewed: its unit's "Open Guide" item is left out.
-  guideUnit?: string;
+  // Pin toggle over the rank number.
+  pin?: { isPinned: boolean; onToggle: () => void };
+  // The guide being viewed; its unit shows the rotation there instead of opening it.
+  guide?: { unit: string; onShow: () => void };
 }
 
 /** One ranked rotation, expandable to its timeline. */
-export const RankingRow: React.FC<RankingRowProps> = ({ rank, entry, activeWindow, maxDps, baselineDps, leadingMenuItems = [], guideUnit }) => {
+export const RankingRow: React.FC<RankingRowProps> = ({ rank, entry, activeWindow, maxDps, baselineDps, pin, guide }) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const dps = entry.dpsStats[dpsFieldOf(activeWindow)] ?? 0;
   const widthPct = maxDps > 0 ? (dps / maxDps) * 100 : 0;
@@ -67,6 +68,15 @@ export const RankingRow: React.FC<RankingRowProps> = ({ rank, entry, activeWindo
   const forWindow = results?.results.contribution[activeWindow];
   const segments = forWindow?.team ?? [];
   const unitBreakdowns = results ? forWindow?.units ?? {} : null;
+
+  // Guides open on this rotation.
+  const guideLink = (name: string) => ({
+    href: guidePath(name, entry.id, entry.r0Slots),
+    ...(name === guide?.unit
+      ? { tooltip: 'Show this rotation above', onNavigate: guide.onShow }
+      : { tooltip: `Open ${name}'s guide with this team`, onNavigate: () => goTo(guidePath(name, entry.id, entry.r0Slots)) })
+  });
+  const mainLink = unitNames.length > 0 ? guideLink(guide?.unit ?? unitNames[0]) : null;
 
   const handleOpenInCalculator = async () => {
     let run;
@@ -89,13 +99,27 @@ export const RankingRow: React.FC<RankingRowProps> = ({ rank, entry, activeWindo
 return (
     <>
       <div
-        className={`ranking-row ${isExpanded ? 'is-expanded' : ''}`}
+        className={`ranking-row ${isExpanded ? 'is-expanded' : ''} ${pin?.isPinned ? 'is-pinned' : ''}`}
         onClick={() => setIsExpanded(v => !v)}
       >
         <span className={`ranking-row-expand-icon ${isExpanded ? 'is-open' : ''}`}>▶</span>
-        <div className="ranking-row-rank">{rank}</div>
-        <div className="ranking-row-icons">
-          <TeamPreview team={rosterOf(entry, results)} showSets />
+        {pin ? (
+          <button
+            type="button"
+            className="ranking-row-rank ranking-row-pin"
+            aria-label={pin.isPinned ? 'Unpin rotation' : 'Pin rotation'}
+            aria-pressed={pin.isPinned}
+            onClick={e => { e.stopPropagation(); TooltipManager.hide(); pin.onToggle(); }}
+            {...tip(pin.isPinned ? 'Unpin' : 'Pin to the top while you search')}
+          >
+            <span className="ranking-row-pin-rank">{rank ?? '–'}</span>
+            <PinIcon size={16} />
+          </button>
+        ) : (
+          <div className="ranking-row-rank">{rank}</div>
+        )}
+        <div className="ranking-row-icons" onClick={e => { if ((e.target as Element).closest('a')) e.stopPropagation(); }}>
+          <TeamPreview team={rosterOf(entry, results)} showSets unitLink={guideLink} />
         </div>
         <div className="ranking-row-main">
           <div className="ranking-row-label-line">
@@ -118,18 +142,28 @@ return (
           />
         </div>
         <div className="ranking-row-menu-wrap" onClick={e => e.stopPropagation()}>
+          {mainLink && (
+            <RouteLink
+              className="ranking-row-menu-btn"
+              aria-label={mainLink.tooltip}
+              href={mainLink.href}
+              onNavigate={() => { TooltipManager.hide(); mainLink.onNavigate(); }}
+              {...tip(mainLink.tooltip)}
+            >
+              {guide ? <ArrowUpIcon size={18} /> : <GuideIcon size={18} />}
+            </RouteLink>
+          )}
           <ActionsMenuButton
             triggerClassName="ranking-row-menu-btn"
             iconSize={20}
             items={[
-              ...leadingMenuItems,
-              { key: 'open-in-calculator', label: 'Open in Rotation Calculator', icon: <CalculatorIcon size={14} />, onClick: handleOpenInCalculator, separated: true },
+              { key: 'open-in-calculator', label: 'Open in Rotation Calculator', icon: <CalculatorIcon size={14} />, onClick: handleOpenInCalculator },
               { key: 'pin-to-comparison', label: 'Pin to Comparison', icon: <PinIcon size={14} />, onClick: handlePinToComparison },
-              ...unitNames.filter(name => name !== guideUnit).map((name, i) => ({
+              ...unitNames.filter(name => name !== guide?.unit).map((name, i) => ({
                 key: `guide-${name}`,
                 label: `Open ${name} Guide`,
                 icon: <AvatarIcon name={name} folder={IMAGE_FOLDERS.CHARACTERS} />,
-                onClick: () => goTo(guidePath(name)),
+                onClick: guideLink(name).onNavigate,
                 separated: i === 0
               }))
             ]}

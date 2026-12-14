@@ -1,11 +1,15 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { useRankingsStore, filterRankingEntries } from '../../store/useRankingsStore';
+import { useRankingsStore, entryKey } from '../../store/useRankingsStore';
 import { DPS_WINDOW_TABS } from '../results/chartPalette';
 import { dpsFieldOf } from '../../data/dpsWindows';
 import { ChromeTabs } from '../results/ChromeTabs';
 import { RankingFilterToolbar } from './RankingFilterToolbar';
 import { SegmentedToggle } from '../common/SegmentedToggle';
 import { RankingRow } from './RankingRow';
+import { RankingTagSearch } from './RankingTagSearch';
+import { RankedListStatus } from './RankedListStatus';
+import { useRankedList } from './useRankedList';
+import type { RankingEntry } from '../../store/useRankingsStore';
 import type { DpsWindowKey } from '../../types/results';
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50];
@@ -15,7 +19,8 @@ export const RotationRankingsPage: React.FC = () => {
   const {
     status, entries, error, load,
     activeWindow, setActiveWindow,
-    search, setSearch,
+    searchTags, setSearchTags,
+    pins, togglePin,
     filters, setFilters,
     page, pageSize, setPage, setPageSize,
     hasHydrated
@@ -25,12 +30,14 @@ export const RotationRankingsPage: React.FC = () => {
     load();
   }, [load]);
 
-  const visibleEntries = useMemo(
-    () => filterRankingEntries(entries, filters, search, activeWindow),
-    [entries, filters, search, activeWindow]
-  );
+  const list = useRankedList(entries, filters, searchTags, activeWindow, pins);
+  const { visible, pinned } = list;
+  // Pinned rows sit on top, with the rank they'd have in the list.
+  const ranks = useMemo(() => new Map(visible.map((entry, i) => [entryKey(entry), i + 1])), [visible]);
+  const pinnedKeys = new Set(pins.map(entryKey));
+  const unpinned = visible.filter(entry => !pinnedKeys.has(entryKey(entry)));
 
-  const maxDps = visibleEntries.length > 0 ? (visibleEntries[0].dpsStats[dpsFieldOf(activeWindow)] ?? 0) : 0;
+  const maxDps = Math.max(0, ...[...pinned, ...visible.slice(0, 1)].map(entry => entry.dpsStats[dpsFieldOf(activeWindow)] ?? 0));
 
   // Reset to page 1 on filter changes, but not on rehydration.
   const skippedHydrationRun = useRef(false);
@@ -38,25 +45,33 @@ export const RotationRankingsPage: React.FC = () => {
     if (!hasHydrated) return;
     if (!skippedHydrationRun.current) { skippedHydrationRun.current = true; return; }
     setPage(1);
-  }, [search, filters, activeWindow, hasHydrated, setPage]);
+  }, [searchTags, filters, activeWindow, hasHydrated, setPage]);
 
-  const totalPages = Math.max(1, Math.ceil(visibleEntries.length / pageSize));
+  const totalPages = Math.max(1, Math.ceil(unpinned.length / pageSize));
   // Entries can shrink under the current page.
   const safePage = Math.min(page, totalPages);
-  const pageEntries = visibleEntries.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const pageEntries = unpinned.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+  const renderRow = (entry: RankingEntry) => {
+    const key = entryKey(entry);
+    return (
+      <RankingRow
+        key={key}
+        rank={ranks.get(key) ?? null}
+        entry={entry}
+        activeWindow={activeWindow}
+        maxDps={maxDps}
+        pin={{ isPinned: pinnedKeys.has(key), onToggle: () => togglePin(entry) }}
+      />
+    );
+  };
 
   return (
     <div className="rankings-page">
       <div className="rankings-page-body">
         <div className="rankings-sidebar">
           <div className="panel-header-main">Search and Filter</div>
-          <input
-            type="text"
-            className="rankings-search-input"
-            placeholder="Search characters..."
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-          />
+          <RankingTagSearch entries={entries} tags={searchTags} onChange={setSearchTags} />
           <RankingFilterToolbar filters={filters} onChange={setFilters} />
         </div>
 
@@ -70,21 +85,12 @@ export const RotationRankingsPage: React.FC = () => {
                   <div className="results-empty">Calculating rotations...</div>
                 )}
                 {status === 'error' && <div className="results-empty">Failed to load rankings: {error}</div>}
-                {status === 'ready' && visibleEntries.length === 0 && (
-                  <div className="results-empty">No rotations match these filters.</div>
-                )}
-                {pageEntries.map((entry, i) => (
-                  <RankingRow
-                    key={entry.id}
-                    rank={(safePage - 1) * pageSize + i + 1}
-                    entry={entry}
-                    activeWindow={activeWindow}
-                    maxDps={maxDps}
-                  />
-                ))}
+                {pinned.length > 0 && <div className="ranking-pinned">{pinned.map(renderRow)}</div>}
+                <RankedListStatus list={list} ready={status === 'ready'} />
+                {pageEntries.map(renderRow)}
               </div>
 
-              {visibleEntries.length > 0 && (
+              {unpinned.length > 0 && (
                 <div className="ranking-pagination">
                   <SegmentedToggle
                     ariaLabel="Rows per page"

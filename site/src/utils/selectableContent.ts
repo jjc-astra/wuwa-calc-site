@@ -1,7 +1,7 @@
 // What pickers allow; the rest is greyed out.
 import { DataLoader, type ImplementedContentKind } from './DataLoader';
 import { useBuilderStore } from '../store/useBuilderStore';
-import type { IconSelectOption } from '../components/common/IconSelect';
+import type { IconSelectOption } from '../components/common/IconOptionPopup';
 
 const NOT_IMPLEMENTED_TIP = 'Not yet implemented';
 

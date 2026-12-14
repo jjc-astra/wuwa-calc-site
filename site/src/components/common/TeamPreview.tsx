@@ -1,6 +1,7 @@
 // Compact character/weapon/set avatar row.
 import React from 'react';
-import { CommonUtils, charThemeVars, tip } from '../../utils/Common';
+import { CommonUtils, TooltipManager, charThemeVars, tip } from '../../utils/Common';
+import { RouteLink } from './RouteLink';
 import { useImageStatus } from '../../hooks/useImageStatus';
 import { DataLoader } from '../../utils/DataLoader';
 import { IMAGE_FOLDERS } from '../../data/db';
@@ -30,14 +31,21 @@ const PreviewIcon: React.FC<{ name: string; folder: ImageFolder }> = ({ name, fo
 interface TeamPreviewProps {
   team: Array<Pick<TeamSlot, 'character' | 'sequence' | 'weapon' | 'rank'> & Partial<Pick<TeamSlot, 'mainSet'>>>;
   showSets?: boolean;
+  /** Makes each unit a link. */
+  unitLink?: (character: string) => { href: string; tooltip: string; onNavigate: () => void };
 }
 
-export const TeamPreview: React.FC<TeamPreviewProps> = ({ team, showSets = false }) => (
+export const TeamPreview: React.FC<TeamPreviewProps> = ({ team, showSets = false, unitLink }) => (
   <>
     {team.map((slot, i) => {
-      return (
-        <div key={i} className="preview-slot" style={charThemeVars(slot.character ? DataLoader.characterDB[slot.character] : undefined) as React.CSSProperties}>
-          <div className="preview-avatar preview-circle preview-avatar-wrap" {...tip(slot.character || 'No Character')}>
+      const link = slot.character ? unitLink?.(slot.character) : undefined;
+      const slotProps = {
+        className: 'preview-slot',
+        style: charThemeVars(slot.character ? DataLoader.characterDB[slot.character] : undefined) as React.CSSProperties
+      };
+      const content = (
+        <>
+          <div className="preview-avatar preview-circle preview-avatar-wrap" {...tip(link?.tooltip ?? (slot.character || 'No Character'))}>
             {slot.character ? (
               <PreviewIcon name={slot.character} folder={IMAGE_FOLDERS.CHARACTERS} />
             ) : (
@@ -63,7 +71,12 @@ export const TeamPreview: React.FC<TeamPreviewProps> = ({ team, showSets = false
               )}
             </div>
           )}
-        </div>
+        </>
+      );
+      return link ? (
+        <RouteLink key={i} {...slotProps} href={link.href} onNavigate={() => { TooltipManager.hide(); link.onNavigate(); }}>{content}</RouteLink>
+      ) : (
+        <div key={i} {...slotProps}>{content}</div>
       );
     })}
   </>

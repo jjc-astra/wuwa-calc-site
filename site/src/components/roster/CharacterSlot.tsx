@@ -9,7 +9,7 @@ import type { ImageFolder } from '../../data/db';
 import { EchoCard } from './EchoCard';
 import { AvatarIcon } from '../common/AvatarIcon';
 import { IconSelect } from '../common/IconSelect';
-import type { IconSelectOption } from '../common/IconSelect';
+import type { IconSelectOption } from '../common/IconOptionPopup';
 import { Dropdown } from '../common/Dropdown';
 
 interface CharacterSlotProps {

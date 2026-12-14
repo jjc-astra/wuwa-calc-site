@@ -459,7 +459,7 @@
     box-sizing: border-box;
 }
 
-.builder-view .type-tag {
+.builder-view .type-tag, .tag-search .type-tag {
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
@@ -473,7 +473,7 @@
     text-transform: uppercase;
 }
 
-.builder-view .type-tag-remove {
+.builder-view .type-tag-remove, .tag-search .type-tag-remove {
     background: none;
     border: none;
     color: inherit;
@@ -483,7 +483,7 @@
     line-height: 1;
     opacity: 0.7;
 }
-.builder-view .type-tag-remove:hover { opacity: 1; }
+.builder-view .type-tag-remove:hover, .tag-search .type-tag-remove:hover { opacity: 1; }
 /* Removed effect, restorable. */
 .builder-view .type-tag.is-removed { opacity: 0.45; border-style: dotted; }
 .builder-view .type-tag.is-removed:hover { opacity: 0.75; }

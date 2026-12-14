@@ -28,7 +28,11 @@
     min-height: 0;
     overflow-y: auto;
     padding: 0 1.25rem 1.25rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
 }
+.guide-library-scroll > * { flex-shrink: 0; }
 
 /* --- Hero --- */
 /* Flat tint; gradients band here. */
@@ -46,6 +50,9 @@
 .guide-hero-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .guide-hero-text h2 { margin: 0; font-size: 1.2rem; color: var(--text-main); }
 .guide-hero-text .text-dim { font-size: 0.75rem; }
+.guide-hero-actions { display: flex; flex-wrap: wrap; align-items: stretch; justify-content: flex-end; gap: var(--space-3); }
+.guide-hero-actions .base-btn { display: inline-flex; align-items: center; gap: var(--space-2); text-decoration: none; white-space: nowrap; }
+.guide-switcher { width: fit-content; display: flex; }
 .guide-progress {
     font-size: 0.75rem;
     color: var(--accent);
@@ -79,6 +86,8 @@
     border-left: 0.1875rem solid var(--char-theme-raw, var(--accent));
 }
 .guide-config-slot-unit { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.guide-config-slot-link { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--space-2); text-decoration: none; }
+a.guide-config-slot-link:hover .guide-config-slot-name { text-decoration: underline; }
 .guide-config-slot-unit .avatar { flex-shrink: 0; }
 .guide-config-slot-name {
     flex: 1 1 auto; min-width: 0;
@@ -99,7 +108,7 @@
 /* Two columns, stacking when narrow. */
 .guide-columns {
     display: grid;
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4) var(--space-6);
     align-items: stretch;
 }
@@ -242,4 +251,17 @@
     .guide-page-body { padding: calc(var(--space-4) - 0.625rem) var(--space-4) var(--space-4); }
     .guide-cmp-pct { min-width: 3.5rem; }
     .guide-hero { flex-wrap: wrap; }
+    .guide-hero-actions { flex: 1 1 auto; flex-wrap: nowrap; gap: var(--space-2); }
+    .guide-hero-actions .base-btn { padding-left: 0.5rem; padding-right: 0.5rem; letter-spacing: 0; }
+    .guide-column-header { flex-wrap: wrap; }
+}
+
+@media (max-width: 600px) {
+    /* Unit on its own line, above its weapon, rank and set. */
+    .guide-config-slots { grid-template-columns: minmax(0, 1fr) auto auto; }
+    .guide-config-slot { row-gap: var(--space-1); }
+    .guide-config-slot-unit { grid-column: 1 / -1; }
+    /* Full team names, with the type below. */
+    .guide-team-cmp .guide-cmp-label { flex-wrap: wrap; gap: 0.125rem; }
+    .guide-team-cmp .guide-cmp-label-text { white-space: normal; }
 }

@@ -1,10 +1,10 @@
 // Pin picker over History or Rankings rows; clicking a row pins it.
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useComparisonStore } from '../../store/useComparisonStore';
 import { useRotationHistoryStore } from '../../store/useRotationHistoryStore';
 import type { HistoryEntry } from '../../store/useRotationHistoryStore';
-import { useRankingsStore, filterRankingEntries } from '../../store/useRankingsStore';
+import { useRankingsStore, entryKey } from '../../store/useRankingsStore';
 import { DPS_WINDOW_TABS } from './chartPalette';
 import { dpsFieldOf } from '../../data/dpsWindows';
 import type { RankingEntry } from '../../store/useRankingsStore';
@@ -14,6 +14,9 @@ import { StackedContributionBar } from '../rankings/StackedContributionBar';
 import { RotationTypeBadge, RankingTagBadges } from '../rankings/RankingRow';
 import { useRankedResults, rosterOf } from '../rankings/useRankedResults';
 import { RankingFilterToolbar } from '../rankings/RankingFilterToolbar';
+import { RankingTagSearch } from '../rankings/RankingTagSearch';
+import { RankedListStatus } from '../rankings/RankedListStatus';
+import { useRankedList } from '../rankings/useRankedList';
 import { ChromeTabs } from './ChromeTabs';
 import type { DpsWindowKey } from '../../types/results';
 
@@ -181,7 +184,7 @@ const RankingsPickerBody: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const {
     status, entries, error, load,
     activeWindow, setActiveWindow,
-    search, setSearch,
+    searchTags, setSearchTags,
     filters, setFilters
   } = useRankingsStore();
   const pinFromRankingEntry = useComparisonStore(s => s.pinFromRankingEntry);
@@ -190,10 +193,8 @@ const RankingsPickerBody: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     load();
   }, [load]);
 
-  const visibleEntries = useMemo(
-    () => filterRankingEntries(entries, filters, search, activeWindow),
-    [entries, filters, search, activeWindow]
-  );
+  const list = useRankedList(entries, filters, searchTags, activeWindow);
+  const visibleEntries = list.visible;
   const maxDps = visibleEntries.length > 0 ? (visibleEntries[0].dpsStats[dpsFieldOf(activeWindow)] ?? 0) : 0;
 
   const pick = (entry: RankingEntry) => {
@@ -206,13 +207,7 @@ const RankingsPickerBody: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     <div className="rankings-page-body">
       <div className="rankings-sidebar">
         <div className="panel-header-main">Search and Filter</div>
-        <input
-          type="text"
-          className="rankings-search-input"
-          placeholder="Search characters..."
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-        />
+        <RankingTagSearch entries={entries} tags={searchTags} onChange={setSearchTags} />
         <RankingFilterToolbar filters={filters} onChange={setFilters} />
       </div>
 
@@ -226,11 +221,9 @@ const RankingsPickerBody: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                 <div className="results-empty">Calculating rotations...</div>
               )}
               {status === 'error' && <div className="results-empty">Failed to load rankings: {error}</div>}
-              {status === 'ready' && visibleEntries.length === 0 && (
-                <div className="results-empty">No rotations match these filters.</div>
-              )}
+              <RankedListStatus list={list} ready={status === 'ready'} />
               {visibleEntries.map((entry, i) => (
-                <PickerRankingRow key={entry.id} rank={i + 1} entry={entry} activeWindow={activeWindow} maxDps={maxDps} onPick={pick} />
+                <PickerRankingRow key={entryKey(entry)} rank={i + 1} entry={entry} activeWindow={activeWindow} maxDps={maxDps} onPick={pick} />
               ))}
             </div>
           </div>

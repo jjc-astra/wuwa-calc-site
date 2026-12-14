@@ -6,6 +6,7 @@ import { goTo } from '../hooks/useRoute';
 import { IMAGE_FOLDERS, LATEST_CHARACTERS, SITE_LINKS } from '../data/db';
 import { DataLoader } from '../utils/DataLoader';
 import { RouteLink } from './common/RouteLink';
+import { CharacterSwitcher } from './guide/CharacterSwitcher';
 import { LibraryCard } from './common/LibraryGrid';
 
 interface LandingPageProps {
@@ -86,7 +87,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, dataReady 
           <h1>
             <span className="accent">WuWa</span> Calculator
           </h1>
-          <p>A Wuthering Waves damage calculator and team rotation simulator, for planning, building, and optimizing team rotations.</p>
+          <p>A Wuthering Waves damage calculator and team rotation simulator. Compare teams, characters and investment levels, or build and optimize your own rotations.</p>
+          {dataReady && <CharacterSwitcher placeholder="Compare a Character..." />}
         </div>
 
         <div className="landing-grid">

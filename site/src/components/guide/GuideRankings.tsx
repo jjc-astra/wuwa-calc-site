@@ -1,11 +1,12 @@
 // Rankings for teams with this unit, with their own filter state.
 import React, { useMemo, useState } from 'react';
-import { filterRankingEntries } from '../../store/useRankingsStore';
+import { entryKey } from '../../store/useRankingsStore';
 import type { RankingEntry } from '../../store/useRankingsStore';
 import { DEFAULT_RANKING_FILTERS, SequenceRangeFilters, RotationStyleToggle, BestOnlyToggle, TagGroupToggle } from '../rankings/RankingFilterToolbar';
 import type { RankingFilters } from '../rankings/RankingFilterToolbar';
 import { RankingRow } from '../rankings/RankingRow';
-import { ArrowUpIcon } from '../common/icons';
+import { RankedListStatus } from '../rankings/RankedListStatus';
+import { useRankedList } from '../rankings/useRankedList';
 import { ChromeTabs } from '../results/ChromeTabs';
 import { DPS_WINDOW_TABS } from '../results/chartPalette';
 import { dpsFieldOf } from '../../data/dpsWindows';
@@ -27,10 +28,9 @@ export const GuideRankings: React.FC<GuideRankingsProps> = ({ unit, entries, bas
   const [filters, setFilters] = useState<RankingFilters>({ ...DEFAULT_RANKING_FILTERS, bestOnly: false });
   const [shown, setShown] = useState(PAGE_SIZE);
 
-  const visible = useMemo(
-    () => filterRankingEntries(entries.filter(e => e.characters.includes(unit)), filters, '', activeWindow),
-    [entries, unit, filters, activeWindow]
-  );
+  const tags = useMemo(() => [unit], [unit]);
+  const list = useRankedList(entries, filters, tags, activeWindow);
+  const { visible } = list;
   const maxDps = visible[0]?.dpsStats[dpsFieldOf(activeWindow)] ?? 0;
   const baselineDps = baseline?.dpsStats[dpsFieldOf(activeWindow)] ?? undefined;
 
@@ -47,17 +47,16 @@ export const GuideRankings: React.FC<GuideRankingsProps> = ({ unit, entries, bas
         <ChromeTabs tabs={DPS_WINDOW_TABS} activeId={activeWindow} onSelect={id => setActiveWindow(id as DpsWindowKey)} />
         <div className="rankings-tab-panel-body">
           <div className="ranking-list">
-            {visible.length === 0 && <div className="results-empty">No rotations match these filters.</div>}
+            <RankedListStatus list={list} />
             {visible.slice(0, shown).map((entry, i) => (
               <RankingRow
-                key={entry.id}
+                key={entryKey(entry)}
                 rank={i + 1}
                 entry={entry}
                 activeWindow={activeWindow}
                 maxDps={maxDps}
                 baselineDps={baselineDps}
-                guideUnit={unit}
-                leadingMenuItems={[{ key: 'show-in-guide', label: 'Show This Rotation Above', icon: <ArrowUpIcon size={14} />, accent: true, onClick: () => onShowInGuide(entry) }]}
+                guide={{ unit, onShow: () => onShowInGuide(entry) }}
               />
             ))}
           </div>

@@ -742,11 +742,11 @@ export const DIAGRAMS = {
     end
     subgraph Filter["filterRankingEntries"]
       direction TB
-      F1["sequence range per slot<br/>(4-star units skip it)"]:::store
-      F1 --> F2["rotation style, search"]:::store
+      F1["sequence range per slot<br/>(4-star units skip it); R0 slots<br/>recalculated (useRankedList)"]:::store
+      F1 --> F2["rotation style, character tags"]:::store
       F2 --> F3["DMG type: the team's majority element /<br/>category (only when narrowed)"]:::store
       F3 --> F4["Best Only: the best per<br/>characters + sequences"]:::store
-      F4 --> F5["sorted by the window's DPS; paged<br/>(back to page 1 on a change)"]:::store
+      F4 --> F5["sorted by the window's DPS; paged<br/>(back to page 1 on a change);<br/>pinned rows stay on top"]:::store
     end
     subgraph Row["RankingRow"]
       direction TB
@@ -786,22 +786,24 @@ export const DIAGRAMS = {
     graph LR
     subgraph Page["page"]
       direction TB
-      G1["/guide/: GuideLibrary; characters<br/>with no ranked rotation dimmed"]:::ui
+      G1["/guide/: GuideLibrary; ranked<br/>characters first, the rest dimmed"]:::ui
       G1 --> G2["/guide/Name/: useRankingsStore.load;<br/>useGuideEntries: loadRankedRun for each entry<br/>with the unit (failures left out)"]:::data
       G2 --> G3["groupTeams: a group per team +<br/>rotation style, best S0 DPS first"]:::logic
     end
     subgraph Cfg["config"]
       direction TB
+      C0["opened from a ranking<br/>(?rotation=id): that run's<br/>team and investment"]:::store
       C1{"saved selection still valid?<br/>(wuwa_guide_selection)"}
       C1 -- yes --> C2["saved config, rank range,<br/>added weapons, Show Inputs"]:::store
       C1 -- no --> C3["defaultConfig: best Default-type team (else<br/>any) at S0R1; 4-stars keep theirs"]:::store
       C4["changed by: Team Setup, picking a<br/>comparison row, Show in Guide<br/>(configFromEntry)"]:::ui
       C2 ~~~ C4
+      C0 ~~~ C1
     end
     subgraph Jobs["guideView → jobs"]
       direction TB
       J1["jobForConfig: the chosen set build's submissions;<br/>pickRotationEntry: highest sequence ≤ the selection<br/>(else the lowest), then the selected weapons; buildTeam applies sequence,<br/>weapon, rank, echo build"]:::logic
-      J1 --> J2["selected + comparison rows: S0–S6; echo builds<br/>43311 (each 3-cost pair of Ele, scalar and stats<br/>the kit scales with, e.g. ER), 44111, 41111<br/>(+ submitted); set builds<br/>(if 2+); weapons (team's, added, selected) at<br/>each end of the rank range"]:::logic
+      J1 --> J2["selected + comparison rows: teams (best 8,<br/>shared units keep their investment); S0–S6; echo builds<br/>43311 (each 3-cost pair of Ele, scalar and stats<br/>the kit scales with, e.g. ER), 44111, 41111<br/>(+ submitted); set builds<br/>(if 2+); weapons (team's, added, selected) at<br/>each end of the rank range"]:::logic
       J2 --> J3["+ the default view's jobs; a job key =<br/>what would calculate differently"]:::logic
     end
     Page --> Cfg --> Jobs

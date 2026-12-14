@@ -50,5 +50,15 @@ export const viewPath = (view: ViewId): string => (view === 'landing' ? '/' : `/
 
 export const calculatorPath = (step: 1 | 2): string => `/calculator/step-${step}/`;
 
-export const guidePath = (character?: string): string =>
-  character ? `/guide/${encodeURIComponent(character)}/` : '/guide/';
+/** rotation: a ranking entry id to open the guide on; r0Slots: team slots on their R0 weapon. */
+export const guidePath = (character?: string, rotation?: string, r0Slots: number[] = []): string => {
+  const path = character ? `/guide/${encodeURIComponent(character)}/` : '/guide/';
+  if (!rotation) return path;
+  return `${path}?rotation=${encodeURIComponent(rotation)}${r0Slots.length > 0 ? `&r0=${r0Slots.join('')}` : ''}`;
+};
+
+/** The rotation a guidePath link opens on. */
+export function linkedRotation(search: string): { id: string | null; r0Slots: number[] } {
+  const params = new URLSearchParams(search);
+  return { id: params.get('rotation'), r0Slots: [...(params.get('r0') ?? '')].map(Number) };
+}

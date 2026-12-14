@@ -17,6 +17,8 @@ export type RankingDmgCategory = typeof RANKING_DMG_CATEGORIES[number];
 export interface RankingFilters {
   // [Main DPS, Sub DPS, Support]
   sequenceRanges: [RangeValue, RangeValue, RangeValue];
+  // Per slot: signature (R1), else the unit's R0 weapon.
+  signatures: [boolean, boolean, boolean];
   rotationStyle: 'any' | RotationTypeKey;
   bestOnly: boolean;
   // Shown tag groups (a rotation's group is its worst tag, or clean).
@@ -34,6 +36,7 @@ export const DEFAULT_RANKING_FILTERS: RankingFilters = {
     { min: 0, max: 0 },
     { min: 0, max: 0 }
   ],
+  signatures: [true, true, true],
   rotationStyle: 'any',
   bestOnly: true,
   tagGroups: ['clean', 'experimental'],
@@ -93,6 +96,8 @@ export const SequenceRangeFilters: React.FC<RankingFilterToolbarProps> = ({ filt
     ranges[slotIdx] = next;
     onChange({ ...filters, sequenceRanges: ranges });
   };
+  const updateSignature = (slotIdx: number, next: boolean) =>
+    onChange({ ...filters, signatures: filters.signatures.map((s, i) => (i === slotIdx ? next : s)) as RankingFilters['signatures'] });
 
   return (
     <>
@@ -100,6 +105,15 @@ export const SequenceRangeFilters: React.FC<RankingFilterToolbarProps> = ({ filt
         <div key={label} className="ranking-seq-row">
           <span className="ranking-seq-row-label caps-label">{label}</span>
           <RangeSlider min={0} max={6} value={filters.sequenceRanges[i]} onChange={v => updateSeq(i, v)} />
+          <SegmentedToggle
+            ariaLabel={`${label} weapon`}
+            value={filters.signatures[i] ? 'r1' : 'r0'}
+            onChange={which => updateSignature(i, which === 'r1')}
+            options={[
+              { value: 'r0', label: 'R0', tooltip: 'Recalculated on the standard (non-signature) weapon' },
+              { value: 'r1', label: 'R1', tooltip: 'Signature weapon' }
+            ]}
+          />
         </div>
       ))}
     </>
@@ -146,7 +160,7 @@ export const TagGroupToggle: React.FC<RankingFilterToolbarProps> = ({ filters, o
 export const RankingFilterToolbar: React.FC<RankingFilterToolbarProps> = ({ filters, onChange }) => {
   return (
     <div className="ranking-toolbar">
-      <div className="panel-header-tiny">Sequence Filter</div>
+      <div className="panel-header-tiny">Sequence and Signature</div>
       <SequenceRangeFilters filters={filters} onChange={onChange} />
 
       <div className="panel-header-tiny">Rotation Type</div>

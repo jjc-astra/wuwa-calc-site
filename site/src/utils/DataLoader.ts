@@ -439,7 +439,8 @@ export class DataLoaderClass {
   }
 
   // An entry's full results file.
-  loadRankedResults(entry: { id: string }): Promise<ResultsFile> {
+  loadRankedResults(entry: { id: string; variant?: ResultsFile }): Promise<ResultsFile> {
+    if (entry.variant) return Promise.resolve(entry.variant);
     this.rankedResults[entry.id] ??= (async () => {
       const results = await this.loadJSON<ResultsFile>(CommonUtils.getData(`${RANKINGS_DIR}/results/${entry.id}`));
       if (!results) {
@@ -451,8 +452,10 @@ export class DataLoaderClass {
     return this.rankedResults[entry.id];
   }
 
-  // An entry's results and rotation files.
-  loadRankedRun(entry: { id: string; rotationFile: string }): Promise<RankedRun> {
+  // An entry's results and rotation files; an R0 variant keeps its own team.
+  loadRankedRun(entry: { id: string; rotationFile: string; variant?: ResultsFile }): Promise<RankedRun> {
+    const { id, rotationFile, variant } = entry;
+    if (variant) return this.loadRankedRun({ id, rotationFile }).then(run => ({ ...run, team: variant.team }));
     this.rankedRuns[entry.id] ??= (async () => {
       const [results, rotation] = await Promise.all([
         this.loadRankedResults(entry).catch(() => null),

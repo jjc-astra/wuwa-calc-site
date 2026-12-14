@@ -3,28 +3,37 @@ import { persist } from 'zustand/middleware';
 import { persistStorage } from '../utils/safeLocalStorage';
 import { DataLoader } from '../utils/DataLoader';
 import { checkResultsFreshness } from '../utils/dataFreshness';
-import type { RankingIndexEntry, DpsWindowKey } from '../types/results';
+import type { RankingIndexEntry, ResultsFile, DpsWindowKey } from '../types/results';
 import { dpsFieldOf } from '../data/dpsWindows';
 import { rotationTypeKey } from '../data/rotationTypes';
 import { DEFAULT_RANKING_FILTERS, RANKING_ELEMENTS, RANKING_DMG_CATEGORIES } from '../components/rankings/RankingFilterToolbar';
 import type { RankingFilters, RankingElement, RankingDmgCategory } from '../components/rankings/RankingFilterToolbar';
 
 // A ranked rotation as listed in the index.
-export type RankingEntry = RankingIndexEntry;
+export type RankingEntry = RankingIndexEntry & {
+  // Recalculated with these slots on their R0 weapon (useRankedList).
+  r0Slots?: number[];
+  variant?: ResultsFile;
+};
+
+// A rotation kept at the top of Rankings, as it was pinned.
+export interface RankingPin { id: string; r0Slots: number[] }
+
+/** Tells an entry's R0 variants apart. */
+export const entryKey = ({ id, r0Slots = [] }: { id: string; r0Slots?: number[] }): string => (r0Slots.length > 0 ? `${id}#r0=${r0Slots.join('')}` : id);
 
 // Best Only grouping: same characters, slots and sequences.
 function rotationGroupKey(entry: RankingEntry): string {
   return entry.characters.map((character, i) => `${character}@S${entry.sequences[i] ?? 0}`).join('|');
 }
 
-/** Filters, Best Only dedupe, then DPS-descending sort. */
+/** Filters, Best Only dedupe, then DPS-descending sort. `tags`: characters the team must have. */
 export function filterRankingEntries(
   entries: RankingEntry[],
   filters: RankingFilters,
-  search: string,
+  tags: string[],
   activeWindow: DpsWindowKey
 ): RankingEntry[] {
-  const searchLower = search.trim().toLowerCase();
   const elementFilterActive = filters.elements.length < RANKING_ELEMENTS.length;
   const categoryFilterActive = filters.dmgCategories.length < RANKING_DMG_CATEGORIES.length;
 
@@ -40,13 +49,10 @@ export function filterRankingEntries(
       if (seq < range.min || seq > range.max) return false;
     }
     if (filters.rotationStyle !== 'any' && rotationTypeKey(entry.rotationType) !== filters.rotationStyle) return false;
-    const tags = entry.tags ?? [];
-    const group = tags.includes('legacy') ? 'legacy' : tags.includes('experimental') ? 'experimental' : 'clean';
+    const issueTags = entry.tags ?? [];
+    const group = issueTags.includes('legacy') ? 'legacy' : issueTags.includes('experimental') ? 'experimental' : 'clean';
     if (!filters.tagGroups.includes(group)) return false;
-    if (searchLower) {
-      const label = entry.characters.filter(Boolean).join(' · ').toLowerCase();
-      if (!label.includes(searchLower)) return false;
-    }
+    if (!tags.every(tag => entry.characters.includes(tag))) return false;
     const { element, category } = entry.majority;
     if (elementFilterActive && (!element || !filters.elements.includes(element as RankingElement))) return false;
     if (categoryFilterActive && (!category || !filters.dmgCategories.includes(category as RankingDmgCategory))) return false;
@@ -79,10 +85,12 @@ interface RankingsState {
 
   // Persisted.
   activeWindow: DpsWindowKey;
-  search: string;
+  searchTags: string[];
+  pins: RankingPin[];
   filters: RankingFilters;
   setActiveWindow: (window: DpsWindowKey) => void;
-  setSearch: (search: string) => void;
+  setSearchTags: (searchTags: string[]) => void;
+  togglePin: (entry: RankingEntry) => void;
   setFilters: (filters: RankingFilters) => void;
 
   // Persisted; reset to 1 on filter changes.
@@ -103,10 +111,16 @@ export const useRankingsStore = create<RankingsState>()(
   entries: [],
   error: null,
   activeWindow: 'twoMin',
-  search: '',
+  searchTags: [],
+  pins: [],
   filters: DEFAULT_RANKING_FILTERS,
   setActiveWindow: (activeWindow) => set({ activeWindow }),
-  setSearch: (search) => set({ search }),
+  setSearchTags: (searchTags) => set({ searchTags }),
+  togglePin: ({ id, r0Slots = [] }) => set(({ pins }) => {
+    const key = entryKey({ id, r0Slots });
+    const others = pins.filter(pin => entryKey(pin) !== key);
+    return { pins: others.length < pins.length ? others : [...pins, { id, r0Slots }] };
+  }),
   setFilters: (filters) => set({ filters }),
 
   page: 1,
@@ -138,7 +152,8 @@ export const useRankingsStore = create<RankingsState>()(
       storage: persistStorage(),
       partialize: (state) => ({
         activeWindow: state.activeWindow,
-        search: state.search,
+        searchTags: state.searchTags,
+        pins: state.pins,
         filters: state.filters,
         page: state.page,
         pageSize: state.pageSize
