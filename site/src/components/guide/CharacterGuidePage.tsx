@@ -347,7 +347,7 @@ const GuideConfigPanel: React.FC<GuideConfigPanelProps> = ({ group, config, sele
           <RotationTypeBadge type={group.rotationType} />
           <RankingTagBadges tags={selectedJob.entry.tags} issues={results?.results.issues} />
           {isDefault
-            ? <span className="guide-default-badge caps-tag pill-badge outline-badge">Default</span>
+            ? <span className="guide-default-badge caps-tag pill-badge outline-badge">Default Setup</span>
             : <button type="button" className="base-btn text-xs guide-reset-btn" onClick={onReset}>Reset</button>}
         </div>
       </div>

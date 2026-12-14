@@ -4,9 +4,8 @@ import { SegmentedToggle } from './SegmentedToggle';
 import { CommonUtils } from '../../utils/Common';
 import { buildRotationFile, nonDefaultSetTag } from '../../utils/rotationExport';
 import type { CalcInput } from '../../types/results';
-import { ROTATION_TYPE_LABELS } from '../../store/useRankingsStore';
-
-type RotationTypeChoice = keyof typeof ROTATION_TYPE_LABELS;
+import { ROTATION_TYPE_LABELS, ROTATION_TYPE_OPTIONS } from '../../data/rotationTypes';
+import type { RotationTypeKey } from '../../data/rotationTypes';
 
 interface ExportRotationDialogProps {
   source: CalcInput;
@@ -20,9 +19,9 @@ const withJsonExtension = (name: string, fallback: string): string => {
 
 export const ExportRotationDialog: React.FC<ExportRotationDialogProps> = ({ source, onClose }) => {
   const [author, setAuthor] = useState('');
-  const [rotationType, setRotationType] = useState<RotationTypeChoice>('unclassified');
+  const [rotationType, setRotationType] = useState<RotationTypeKey>('linear');
   // Name presets end in the rotation type; null = preset.
-  const typeSuffix = rotationType === 'unclassified' ? '' : `_${ROTATION_TYPE_LABELS[rotationType]}`;
+  const typeSuffix = `_${ROTATION_TYPE_LABELS[rotationType]}`;
   // Non-default sets can change the rotation, so they tag its name.
   const defaultRotationName = CommonUtils.exportFilename('Rotation', source.team, typeSuffix, nonDefaultSetTag);
   const [editedRotationName, setRotationName] = useState<string | null>(null);
@@ -62,7 +61,7 @@ export const ExportRotationDialog: React.FC<ExportRotationDialogProps> = ({ sour
               ariaLabel="Rotation type"
               value={rotationType}
               onChange={setRotationType}
-              options={(Object.keys(ROTATION_TYPE_LABELS) as RotationTypeChoice[]).map(value => ({ value, label: ROTATION_TYPE_LABELS[value] }))}
+              options={ROTATION_TYPE_OPTIONS}
             />
           </div>
 

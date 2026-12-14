@@ -10,7 +10,7 @@ import { useRankedResults, rosterOf } from './useRankedResults';
 import { loadSavedRotation } from '../../store/loadSavedRotation';
 import { useComparisonStore } from '../../store/useComparisonStore';
 import { DataLoader } from '../../utils/DataLoader';
-import { rotationTypeLabel } from '../../store/useRankingsStore';
+import { ROTATION_TYPE_LABELS, rotationTypeKey } from '../../data/rotationTypes';
 import type { RankingEntry } from '../../store/useRankingsStore';
 import type { DpsWindowKey, RankingTag, RotationIssues } from '../../types/results';
 import { escapeHtml, tip } from '../../utils/Common';
@@ -20,7 +20,7 @@ import { goTo } from '../../hooks/useRoute';
 import type { ActionsMenuItem } from '../common/ActionsMenuButton';
 
 export const RotationTypeBadge: React.FC<{ type: RankingEntry['rotationType'] }> = ({ type }) => (
-  <span className={`ranking-row-type-badge caps-tag pill-badge outline-badge ranking-row-type-${type ?? 'unclassified'}`}>{rotationTypeLabel(type)}</span>
+  <span className={`ranking-row-type-badge caps-tag pill-badge outline-badge ranking-row-type-${rotationTypeKey(type)}`}>{ROTATION_TYPE_LABELS[rotationTypeKey(type)]}</span>
 );
 
 const TAG_INFO: Record<RankingTag, { label: string; about: string; issues: keyof RotationIssues }> = {

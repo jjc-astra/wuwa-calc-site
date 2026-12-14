@@ -4,6 +4,8 @@ import type { RangeValue } from '../common/RangeSlider';
 import { SegmentedToggle, SegmentedMultiToggle } from '../common/SegmentedToggle';
 import { ELEMENT_COLORS } from '../../utils/Common';
 import { colorForLabel } from '../results/chartPalette';
+import { ROTATION_TYPE_OPTIONS } from '../../data/rotationTypes';
+import type { RotationTypeKey } from '../../data/rotationTypes';
 import { ELEMENTS } from '../../data/gameVocab';
 import type { CastType, ElementName } from '../../data/gameVocab';
 
@@ -15,7 +17,7 @@ export type RankingDmgCategory = typeof RANKING_DMG_CATEGORIES[number];
 export interface RankingFilters {
   // [Main DPS, Sub DPS, Support]
   sequenceRanges: [RangeValue, RangeValue, RangeValue];
-  rotationStyle: 'any' | 'linear' | 'quickswap';
+  rotationStyle: 'any' | RotationTypeKey;
   bestOnly: boolean;
   // Shown tag groups (a rotation's group is its worst tag, or clean).
   tagGroups: RankingTagGroup[];
@@ -111,8 +113,7 @@ export const RotationStyleToggle: React.FC<RankingFilterToolbarProps> = ({ filte
     onChange={rotationStyle => onChange({ ...filters, rotationStyle })}
     options={[
       { value: 'any', label: 'Any' },
-      { value: 'linear', label: 'Linear' },
-      { value: 'quickswap', label: 'Quickswap' }
+      ...ROTATION_TYPE_OPTIONS
     ]}
   />
 );

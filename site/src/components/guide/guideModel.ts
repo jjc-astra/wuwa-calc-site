@@ -4,6 +4,7 @@ import { isSelectableContent } from '../../utils/selectableContent';
 import { teamCharacters } from '../../utils/TeamUtils';
 import { wornSets } from '../../utils/rotationExport';
 import { dpsFieldOf } from '../../data/dpsWindows';
+import { rotationTypeKey } from '../../data/rotationTypes';
 import { SIM_CONSTANTS, STAT_NAME_MAP, costsForLayout, mainStatOptionsFor } from '../../data/db';
 import { selfStatsReadBy } from '../../logic/MechanicOwners';
 import { calculateEchoStatsForSlot, r0WeaponFor, recommendedBuildFor } from '../../store/useRosterStore';
@@ -30,7 +31,7 @@ export interface GuideTeamGroup {
 }
 
 const groupKeyOf = (entry: RankingEntry): string =>
-  `${entry.characters.join('|')}#${entry.rotationType ?? 'unclassified'}`;
+  `${entry.characters.join('|')}#${rotationTypeKey(entry.rotationType)}`;
 
 export function groupTeams(entries: GuideEntry[], character: string): GuideTeamGroup[] {
   const groups = new Map<string, GuideTeamGroup>();
@@ -104,7 +105,7 @@ function s0r1Config(group: GuideTeamGroup): GuideConfig {
   };
 }
 
-// Best linear team at S0R1, else the best team.
+// Best Default-type ('linear') team at S0R1, else the best team.
 export function defaultConfig(groups: GuideTeamGroup[]): GuideConfig | null {
   const group = groups.find(g => g.rotationType === 'linear') ?? groups[0];
   return group ? s0r1Config(group) : null;

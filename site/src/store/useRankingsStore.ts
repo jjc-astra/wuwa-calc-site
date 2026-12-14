@@ -5,14 +5,12 @@ import { DataLoader } from '../utils/DataLoader';
 import { checkResultsFreshness } from '../utils/dataFreshness';
 import type { RankingIndexEntry, DpsWindowKey } from '../types/results';
 import { dpsFieldOf } from '../data/dpsWindows';
+import { rotationTypeKey } from '../data/rotationTypes';
 import { DEFAULT_RANKING_FILTERS, RANKING_ELEMENTS, RANKING_DMG_CATEGORIES } from '../components/rankings/RankingFilterToolbar';
 import type { RankingFilters, RankingElement, RankingDmgCategory } from '../components/rankings/RankingFilterToolbar';
 
 // A ranked rotation as listed in the index.
 export type RankingEntry = RankingIndexEntry;
-
-export const ROTATION_TYPE_LABELS = { linear: 'Linear', quickswap: 'Quickswap', unclassified: 'Unclassified' } as const;
-export const rotationTypeLabel = (type: RankingEntry['rotationType']): string => ROTATION_TYPE_LABELS[type ?? 'unclassified'];
 
 // Best Only grouping: same characters, slots and sequences.
 function rotationGroupKey(entry: RankingEntry): string {
@@ -41,7 +39,7 @@ export function filterRankingEntries(
       const range = filters.sequenceRanges[i];
       if (seq < range.min || seq > range.max) return false;
     }
-    if (filters.rotationStyle !== 'any' && entry.rotationType !== filters.rotationStyle) return false;
+    if (filters.rotationStyle !== 'any' && rotationTypeKey(entry.rotationType) !== filters.rotationStyle) return false;
     const tags = entry.tags ?? [];
     const group = tags.includes('legacy') ? 'legacy' : tags.includes('experimental') ? 'experimental' : 'clean';
     if (!filters.tagGroups.includes(group)) return false;

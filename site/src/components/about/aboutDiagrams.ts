@@ -794,7 +794,7 @@ export const DIAGRAMS = {
       direction TB
       C1{"saved selection still valid?<br/>(wuwa_guide_selection)"}
       C1 -- yes --> C2["saved config, rank range,<br/>added weapons, Show Inputs"]:::store
-      C1 -- no --> C3["defaultConfig: best Linear team (else<br/>any) at S0R1; 4-stars keep theirs"]:::store
+      C1 -- no --> C3["defaultConfig: best Default-type team (else<br/>any) at S0R1; 4-stars keep theirs"]:::store
       C4["changed by: Team Setup, picking a<br/>comparison row, Show in Guide<br/>(configFromEntry)"]:::ui
       C2 ~~~ C4
     end
