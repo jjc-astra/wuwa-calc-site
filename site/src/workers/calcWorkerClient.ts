@@ -69,6 +69,8 @@ interface PoolJob {
   payload: unknown;
   // `folder/name`
   entities: string[];
+  // Taken first, and not limited by holdPool.
+  urgent: boolean;
   isCancelled?: () => boolean;
   resolve: (value: any) => void;
   reject: (err: unknown) => void;
@@ -81,12 +83,30 @@ function spawnPoolLane(): PoolLane {
   return pooled;
 }
 
-// Picks the job sharing the most loaded entities with this lane.
+// Lanes left for other pool jobs while a main calc holds the pool.
+const HELD_LANES = 2;
+let poolHolds = 0;
+
+/** Keeps most pool lanes idle, so a main calc runs at full speed, until the returned release is called. */
+export function holdPool(): () => void {
+  let held = true;
+  poolHolds++;
+  return () => {
+    if (!held) return;
+    held = false;
+    poolHolds--;
+    pumpPool();
+  };
+}
+
+const URGENT_SCORE = 1000;
+
+// Picks an urgent job if any, then the one sharing the most loaded entities with this lane.
 function takeJobFor(pooled: PoolLane): PoolJob {
   let best = 0;
   let bestScore = -1;
   poolQueue.forEach((job, i) => {
-    const score = job.entities.filter(key => pooled.loaded.has(key)).length;
+    const score = (job.urgent ? URGENT_SCORE : 0) + job.entities.filter(key => pooled.loaded.has(key)).length;
     if (score > bestScore) {
       best = i;
       bestScore = score;
@@ -98,6 +118,8 @@ function takeJobFor(pooled: PoolLane): PoolJob {
 // Hands jobs to free lanes, adding lanes up to POOL_SIZE.
 function pumpPool(): void {
   while (poolQueue.length > 0) {
+    const isHeld = poolHolds > 0 && poolLanes.length - idleLanes.length >= HELD_LANES;
+    if (isHeld && !poolQueue.some(job => job.urgent)) return;
     const pooled = idleLanes.pop() ?? (poolLanes.length < POOL_SIZE ? spawnPoolLane() : null);
     if (!pooled) return;
     const job = takeJobFor(pooled);
@@ -182,12 +204,19 @@ export function postToWorker(
   return { seq, result: mainLane.run(seq, type, payload), builderOverrides: payload.builderOverrides };
 }
 
+// What a pool run returns: summary or substat worth only.
+interface PoolRequest extends WorkerRequest {
+  summaryOnly?: boolean;
+  withIssues?: boolean;
+  substatWorthOnly?: boolean;
+}
+
 // Runs 'calculateDamage' on a pool lane. Rejects with CancelledError if cancelled while queued.
-export function postToWorkerPool(request: WorkerRequest & { summaryOnly?: boolean; withIssues?: boolean }, isCancelled?: () => boolean): Promise<any> {
+export function postToWorkerPool(request: PoolRequest, isCancelled?: () => boolean, urgent = false): Promise<any> {
   const payload = requestPayload(request);
   const entities = getTeamEntityRefs(request.team, { includeSystem: false, dedupe: true }).map(ref => `${ref.folder}/${ref.name}`);
   return new Promise((resolve, reject) => {
-    poolQueue.push({ id: ++requestSeq, payload, entities, isCancelled, resolve, reject });
+    poolQueue.push({ id: ++requestSeq, payload, entities, urgent, isCancelled, resolve, reject });
     pumpPool();
   });
 }

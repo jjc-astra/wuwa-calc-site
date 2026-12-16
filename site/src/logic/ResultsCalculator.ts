@@ -635,17 +635,23 @@ function buildEnergyRequirements(
   return out;
 }
 
+const substatWorthOf = (sim: ReturnType<typeof simulateHits>, team: TeamSlot[]) =>
+  buildSubstatWorth(substatWorthSample(sim.twoMin.hits, sim.loopStartTime, sim.twoMin.loopEnds), team);
+
+// Only what buildRotationResults leaves out `withSubstatWorth: false`.
+export const buildRotationSubstatWorth = (...args: ResultsArgs): NonNullable<RotationResults['substatWorth']> =>
+  substatWorthOf(simulateHits(...args), args[1]);
+
 // All Results panel data. `withSubstatWorth: false` skips the costliest part.
 export function buildRotationResults(args: Readonly<ResultsArgs>, { withSubstatWorth = true }: { withSubstatWorth?: boolean } = {}): RotationResults {
   const sim = simulateHits(...args);
   const [, team, options, enemyConfig] = args;
-  const { hits, loopEnds } = sim.twoMin;
 
   return {
     dpsStats: buildDpsStats(sim),
     dmgOverTimeSeries: buildAllDmgOverTime(sim, enemyConfig.hp),
     contribution: buildAllContribution(sim),
-    substatWorth: withSubstatWorth ? buildSubstatWorth(substatWorthSample(hits, sim.loopStartTime, loopEnds), team) : null,
+    substatWorth: withSubstatWorth ? substatWorthOf(sim, team) : null,
     energyRequirements: energyRequirementsOf(sim, team, options),
     difficulty: rateRun(sim.twoMin.evaluatedRows)
   };

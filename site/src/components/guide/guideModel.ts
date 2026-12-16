@@ -18,8 +18,8 @@ const isFourStar = (character: string): boolean => DataLoader.characterDB[charac
 
 // --- Team groups ---------------------------------------------------------------------------
 
-// A ranking entry with its run and full team loaded.
-export type GuideEntry = RankingEntry & { run: RankedRun; team: TeamSlot[] };
+// A ranking entry with its run and full team loaded. `saved`: its ranked results, if they're from this run.
+export type GuideEntry = RankingEntry & { run: RankedRun; team: TeamSlot[]; saved: RotationSummary | null };
 
 // One team composition + rotation style, at one or more sequences.
 export interface GuideTeamGroup {

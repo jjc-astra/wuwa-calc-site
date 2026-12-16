@@ -20,15 +20,21 @@ export async function buildCalcRequest({ rotation, team, settings, enemy }: Calc
   };
 }
 
-// Indices refer to the expanded rows.
-export async function runFullCalculation(input: CalcInput): Promise<{ results: RotationResults; evaluatedRows: any[]; loopStartIndex: number }> {
-  const { result } = postToWorker('calculateDamage', await buildCalcRequest(input));
+// Indices refer to the expanded rows. Without substat worth: runSubstatWorthCalculation fills it in later.
+export async function runFullCalculation(input: CalcInput, substatWorth = true): Promise<{ results: RotationResults; evaluatedRows: any[]; loopStartIndex: number }> {
+  const { result } = postToWorker('calculateDamage', { ...(await buildCalcRequest(input)), substatWorth });
   const { results, evaluatedRows, loopStartIndex } = await result;
   return { results, evaluatedRows, loopStartIndex };
 }
 
-// DPS + contribution only, on a pool lane. withIssues: also the run's errors and warnings.
-export async function runSummaryCalculation(input: CalcInput, isCancelled?: () => boolean, withIssues = false): Promise<RotationSummary> {
-  const { results } = await postToWorkerPool({ ...(await buildCalcRequest(input)), summaryOnly: true, withIssues }, isCancelled);
+// Substat worth only, on a pool lane.
+export async function runSubstatWorthCalculation(input: CalcInput, isCancelled?: () => boolean): Promise<NonNullable<RotationResults['substatWorth']>> {
+  const { substatWorth } = await postToWorkerPool({ ...(await buildCalcRequest(input)), substatWorthOnly: true }, isCancelled, true);
+  return substatWorth;
+}
+
+// DPS + contribution only, on a pool lane. withIssues: also the run's errors and warnings. urgent: ahead of the queue.
+export async function runSummaryCalculation(input: CalcInput, isCancelled?: () => boolean, withIssues = false, urgent = false): Promise<RotationSummary> {
+  const { results } = await postToWorkerPool({ ...(await buildCalcRequest(input)), summaryOnly: true, withIssues }, isCancelled, urgent);
   return results;
 }

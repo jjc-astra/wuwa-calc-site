@@ -19,6 +19,7 @@ import { Dropdown } from '../common/Dropdown';
 import { SegmentedToggle } from '../common/SegmentedToggle';
 import type { RangeValue } from '../common/RangeSlider';
 import { ResultsSourceContext } from '../results/ResultsSource';
+import type { ResultsSource } from '../results/ResultsSource';
 import { DpsPanel } from '../results/DpsPanel';
 import { DifficultyPanel } from '../results/DifficultyPanel';
 import { TeamContributionPanel } from '../results/TeamContributionPanel';
@@ -218,7 +219,12 @@ const GuideContent: React.FC<GuideContentProps> = ({ character, entries, guideEn
     goTo(viewPath('rankings'));
   };
 
-  const isStale = full.status === 'loading';
+  const isLoading = full.status === 'loading';
+  const { run, substatRun } = full;
+  const sourceOf = (shown: typeof full.preview, isStale: boolean): ResultsSource => ({
+    results: shown?.results ?? null, units: teamCharacters(shown?.team ?? []), isStale, pinned: null, allowPin: false, allowSubstatToggle: false, scope
+  });
+  const source = sourceOf(full.preview ?? run, isLoading && !full.preview);
 
   return (
     <>
@@ -242,9 +248,9 @@ const GuideContent: React.FC<GuideContentProps> = ({ character, entries, guideEn
       </div>
 
       {full.status === 'error' && <div className="results-empty">Calculation failed: {full.error}</div>}
-      {!full.results && full.status === 'loading' && <div className="results-empty">Calculating rotation...</div>}
+      {!source.results && isLoading && <div className="results-empty">Calculating rotation...</div>}
 
-      <ResultsSourceContext.Provider value={{ results: full.results, units: teamCharacters(full.team), isStale, pinned: null, allowPin: false, allowSubstatToggle: false, scope }}>
+      <ResultsSourceContext.Provider value={source}>
         <div className="guide-columns">
           <div className="guide-column">
             <GuideConfigPanel
@@ -257,11 +263,11 @@ const GuideContent: React.FC<GuideContentProps> = ({ character, entries, guideEn
               onSlotChange={updateSlot}
               onReset={() => setPicked(null)}
             />
-            <EchoStatsPanel slot={(full.status === 'ready' ? full.team : selectedJob.team)[unitIdx]} />
+            <EchoStatsPanel slot={(full.status === 'ready' && run ? run.team : selectedJob.team)[unitIdx]} />
             <div className="guide-column-header">
               <div className="panel-header-main">Results</div>
             </div>
-            {full.results && (
+            {source.results && (
               <>
                 <DpsPanel />
                 {selectedJob && <GuideDifficulty entry={selectedJob.entry} />}
@@ -332,12 +338,16 @@ const GuideContent: React.FC<GuideContentProps> = ({ character, entries, guideEn
               onSelectEcho={echo => updateSlot(unitIdx, { echo })}
               onSelectSet={setSignature => updateSlot(unitIdx, { setSignature })}
             />
-            {full.results && <SubstatWorthChart />}
+            {substatRun && (
+              <ResultsSourceContext.Provider value={sourceOf(substatRun, isLoading || substatRun !== run)}>
+                <SubstatWorthChart />
+              </ResultsSourceContext.Provider>
+            )}
           </div>
         </div>
       </ResultsSourceContext.Provider>
 
-      {full.results && (
+      {run && (
         <div className="guide-section">
           <div className="guide-column-header">
             <div className="panel-header-main">Timeline</div>
@@ -345,11 +355,11 @@ const GuideContent: React.FC<GuideContentProps> = ({ character, entries, guideEn
               <input type="checkbox" checked={showInputs} onChange={e => setShowInputs(e.target.checked)} /> Show Inputs
             </label>
           </div>
-          <div className={`results-card guide-timeline-card ${isStale ? 'is-stale' : ''}`}>
+          <div className={`results-card guide-timeline-card ${isLoading ? 'is-stale' : ''}`}>
             <RotationTimeline
-              evaluatedRows={full.evaluatedRows}
-              team={full.team}
-              loopStartIndex={full.loopStartIndex}
+              evaluatedRows={run.evaluatedRows}
+              team={run.team}
+              loopStartIndex={run.loopStartIndex}
               showInputs={showInputs}
             />
           </div>
@@ -366,9 +376,8 @@ const GuideContent: React.FC<GuideContentProps> = ({ character, entries, guideEn
   );
 };
 
-// The shown run, with the DPS its ranked rotation loses to slower reactions.
 const GuideDifficulty: React.FC<{ entry: RankingEntry }> = ({ entry }) => (
-  <DifficultyPanel reactionLoss={useRankedResults(entry)?.results.difficulty?.reactionLoss} />
+  <DifficultyPanel ranked={useRankedResults(entry)?.results.difficulty} />
 );
 
 interface GuideConfigPanelProps {

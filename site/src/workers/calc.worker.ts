@@ -1,6 +1,6 @@
 // Runs the simulation pipeline off the main thread, with its own DataLoader.
 import { TimelineEngine, isCooldownWarning } from '../logic/TimelineEngine';
-import { buildRotationResults, buildRotationSummary, populateDamageInstances, previewEndingRotationTiming, type SharedExtendedRun } from '../logic/ResultsCalculator';
+import { buildRotationResults, buildRotationSummary, buildRotationSubstatWorth, populateDamageInstances, previewEndingRotationTiming, type SharedExtendedRun } from '../logic/ResultsCalculator';
 import { DataLoader, type DataSeed } from '../utils/DataLoader';
 import { applyBuilderOverridesToDataLoader, overriddenEntities } from './builderOverridePayload';
 import { getTeamEntityRefs } from '../utils/TeamUtils';
@@ -153,8 +153,9 @@ worker.onmessage = async (e: MessageEvent) => {
     } else if (type === 'calculateDamage') {
       const { team, options, enemy, endingRotationEnabled, endRotationStartsEarlier } = payload;
 
-      const summaryOnly = !!payload.summaryOnly;
-      const reusable = !summaryOnly && lastRecalc?.key === runKey(payload) && payload.loopStartIndex === lastRecalc.loopStartIndex
+      const { summaryOnly, substatWorthOnly } = payload;
+      const poolRun = summaryOnly || substatWorthOnly;
+      const reusable = !poolRun && lastRecalc?.key === runKey(payload) && payload.loopStartIndex === lastRecalc.loopStartIndex
         ? lastRecalc
         : null;
       let baseRows: any[];
@@ -165,7 +166,7 @@ worker.onmessage = async (e: MessageEvent) => {
         ({ baseRows, rows: evaluatedRows, loopStartIndex } = reusable);
         shared = { ...reusable.shared };
       } else {
-        ({ baseRows, evaluatedRows, loopStartIndex, shared } = runTable(payload, !summaryOnly));
+        ({ baseRows, evaluatedRows, loopStartIndex, shared } = runTable(payload, !poolRun));
       }
 
       // Extended pass for the Results panel.
@@ -174,6 +175,8 @@ worker.onmessage = async (e: MessageEvent) => {
         const results: RotationSummary = buildRotationSummary(...args);
         if (payload.withIssues) results.issues = rotationIssues(evaluatedRows, loopIssuesOf(baseRows, payload, loopStartIndex, shared));
         worker.postMessage({ id, ok: true, results });
+      } else if (substatWorthOnly) {
+        worker.postMessage({ id, ok: true, substatWorth: buildRotationSubstatWorth(...args) });
       } else {
         const results = buildRotationResults(args, { withSubstatWorth: payload.substatWorth !== false });
         worker.postMessage({ id, ok: true, evaluatedRows: stripForReply(evaluatedRows, REPLY_OMIT), loopStartIndex, results });

@@ -7,7 +7,7 @@ import { DifficultyStars } from '../common/DifficultyStars';
 import { difficultyStars, starsOf } from '../../logic/difficulty';
 import { DIFFICULTY, MAX_STARS, PRESS_STYLES, formatStars } from '../../data/difficulty';
 import type { PressStyle } from '../../data/difficulty';
-import type { DifficultyRun } from '../../types/results';
+import type { DifficultyRun, RankedDifficulty } from '../../types/results';
 import { formatSecondsAsClock } from '../../utils/Frames';
 import { escapeHtml, tip, TooltipManager } from '../../utils/Common';
 
@@ -99,12 +99,14 @@ const DifficultyChart: React.FC<{ run: DifficultyRun }> = ({ run }) => {
   );
 };
 
-/** `reactionLoss`: share of the ranked rotation's 2-minute DPS lost with slower reactions. */
-export const DifficultyPanel: React.FC<{ reactionLoss?: number }> = ({ reactionLoss }) => {
+/** `ranked`: the ranked rotation's rating, shown until the run is in; its DPS lost to slower reactions always counts. */
+export const DifficultyPanel: React.FC<{ ranked?: RankedDifficulty }> = ({ ranked }) => {
   const { results, isStale } = useResultsSource();
   const run = results?.difficulty;
-  if (!run) return null;
-  const { stars, peak } = difficultyStars(run, reactionLoss);
+  const reactionLoss = ranked?.reactionLoss;
+  const rating = run ? difficultyStars(run, reactionLoss) : ranked;
+  if (!rating) return null;
+  const { stars, peak } = rating;
 
   return (
     <div className={`results-card ${isStale ? 'is-stale' : ''}`}>
@@ -122,7 +124,7 @@ export const DifficultyPanel: React.FC<{ reactionLoss?: number }> = ({ reactionL
             </span>
           )}
         </div>
-        <DifficultyChart run={run} />
+        {run ? <DifficultyChart run={run} /> : <div className="difficulty-chart results-empty">Calculating...</div>}
       </div>
     </div>
   );

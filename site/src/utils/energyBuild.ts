@@ -181,9 +181,9 @@ export async function runOnDefaultBuilds({ team, ...run }: CalcInput): Promise<B
  * Runs a changed ranked team (other weapon, sequence or echoes), refitting the Energy Regen of units
  * whose build no longer holds the right amount. `keepMains`: slots whose main stats were picked.
  */
-export async function runWithRefittedEnergy({ team, ...run }: CalcInput, keepMains: boolean[], isCancelled?: () => boolean): Promise<BuildRun> {
+export async function runWithRefittedEnergy({ team, ...run }: CalcInput, keepMains: boolean[], isCancelled?: () => boolean, urgent = false): Promise<BuildRun> {
   await DataLoader.loadTeamMechanics(team);
-  const calculate = async (next: TeamSlot[]) => ({ team: next, results: await runSummaryCalculation({ ...run, team: next }, isCancelled) });
+  const calculate = async (next: TeamSlot[]) => ({ team: next, results: await runSummaryCalculation({ ...run, team: next }, isCancelled, false, urgent) });
   const start = await calculate(team);
   const options = team.map((slot, i) => {
     const fits = erOptions(slot, start.results.energyRequirements?.[slot.character], keepMains[i]);

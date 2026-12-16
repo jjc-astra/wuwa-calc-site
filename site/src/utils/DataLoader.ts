@@ -216,6 +216,11 @@ export class DataLoaderClass {
     return this.manifestRequest;
   }
 
+  // Dev: the WIP mirror has its own copy.
+  isInWip(relPath: string): boolean {
+    return !!this.wipHash(relPath);
+  }
+
   // Content version key (repo + WIP hashes) for result caches.
   contentVersion(relPath: string): string {
     const real = this.manifest[relPath] ?? 'none';

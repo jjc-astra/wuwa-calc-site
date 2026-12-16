@@ -262,7 +262,7 @@ export const DIAGRAMS = {
       direction TB
       C1["runFullCalculation: pins,<br/>the Guide's selected config"]:::worker
       C2["useRotationTimelineData:<br/>Rankings timeline (recalculate)"]:::worker
-      C3["runSummaryCalculation: Guide<br/>comparisons, Export Rotation"]:::worker
+      C3["runSummaryCalculation: Guide<br/>comparisons, Export Rotation;<br/>runSubstatWorthCalculation: the Guide"]:::worker
       C1 ~~~ C2 ~~~ C3
     end
     subgraph Build["buildCalcRequest"]
@@ -273,10 +273,10 @@ export const DIAGRAMS = {
     subgraph Lanes["calcWorkerClient"]
       direction TB
       L1["postToWorker → main lane, shared with<br/>the Calculator: one at a time, queued;<br/>worker created on first use"]:::worker
-      L2["postToWorkerPool → shared queue: a free lane<br/>takes the job sharing most of its loaded<br/>entities; lanes pre-warmed on the Guide,<br/>up to min(8, cores − 1)"]:::worker
+      L2["postToWorkerPool → shared queue: a free lane<br/>takes urgent jobs, then the one sharing most<br/>of its loaded entities; holdPool caps<br/>the rest at 2 lanes; lanes pre-warmed on the Guide,<br/>up to min(8, cores − 1)"]:::worker
       L2 --> L3{"still wanted when<br/>its turn comes?"}
       L3 -- no --> L4["CancelledError"]:::alert
-      L3 -- yes --> L5["runs (summaryOnly)"]:::worker
+      L3 -- yes --> L5["runs (summaryOnly /<br/>substatWorthOnly)"]:::worker
       L1 ~~~ L2
     end
     Callers --> Build --> Lanes
@@ -821,8 +821,10 @@ export const DIAGRAMS = {
     end
     subgraph Run["calcs (after the check)"]
       direction TB
-      R1["useGuideFullCalc(selected): cached → shown;<br/>else runFullCalculation (main lane; a changed<br/>team's ER refitted first), also filling<br/>its summary; old results dimmed meanwhile"]:::worker
-      R1 --> R2["useGuideSummaries(all jobs): skips cached /<br/>failed, shares in-flight; runSummaryCalculation<br/>(runWithRefittedEnergy off the ranked build)<br/>on the pool, cancelled once unwanted"]:::worker
+      R0["knownSummary: cached, else the ranked results<br/>file (ranked team, no Builder edits or<br/>WIP mechanics); shown at once"]:::data
+      R0 --> R1["useGuideFullCalc(selected): cached → shown;<br/>else runFullCalculation without substat worth<br/>(main lane; a changed team's ER refitted first),<br/>also filling its summary; holdPool leaves<br/>2 pool lanes to the rest meanwhile"]:::worker
+      R1 --> R3["runSubstatWorthCalculation:<br/>next free pool lane"]:::worker
+      R1 --> R2["useGuideSummaries(all jobs): skips known /<br/>failed, shares in-flight; runSummaryCalculation<br/>(runWithRefittedEnergy off the ranked build)<br/>on the pool, cancelled once unwanted"]:::worker
     end
     subgraph Save["save (1 s after results land)"]
       direction TB
