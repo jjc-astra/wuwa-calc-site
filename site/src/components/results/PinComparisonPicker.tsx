@@ -7,6 +7,7 @@ import type { HistoryEntry } from '../../store/useRotationHistoryStore';
 import { useRankingsStore, entryKey } from '../../store/useRankingsStore';
 import { DPS_WINDOW_TABS } from './chartPalette';
 import { dpsFieldOf } from '../../data/dpsWindows';
+import { windowOfTab } from '../../data/rankingTabs';
 import type { RankingEntry } from '../../store/useRankingsStore';
 import { TeamPreview } from '../common/TeamPreview';
 import { teamCharacters } from '../../utils/TeamUtils';
@@ -52,7 +53,7 @@ const PickerRankingRow: React.FC<PickerRankingRowProps> = ({ rank, entry, active
         <div className="ranking-row-label-line">
           <span className="ranking-row-label">{unitNames.join(' · ') || 'Empty Team'}</span>
           <div className="ranking-row-badges">
-            <RotationTypeBadge type={entry.rotationType} />
+            <RotationTypeBadge type={entry.rotationType} difficulty={entry.difficulty} />
             <RankingTagBadges tags={entry.tags} issues={results?.results.issues} />
           </div>
         </div>
@@ -183,7 +184,7 @@ const HistoryPickerBody: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 const RankingsPickerBody: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const {
     status, entries, error, load,
-    activeWindow, setActiveWindow,
+    activeTab, setActiveTab,
     searchTags, setSearchTags,
     filters, setFilters
   } = useRankingsStore();
@@ -193,6 +194,8 @@ const RankingsPickerBody: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     load();
   }, [load]);
 
+  // DPS tabs only.
+  const activeWindow = windowOfTab(activeTab);
   const list = useRankedList(entries, filters, searchTags, activeWindow);
   const visibleEntries = list.visible;
   const maxDps = visibleEntries.length > 0 ? (visibleEntries[0].dpsStats[dpsFieldOf(activeWindow)] ?? 0) : 0;
@@ -214,7 +217,7 @@ const RankingsPickerBody: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       <div className="rankings-main">
         <div className="panel-header-main">Rankings</div>
         <div className="rankings-tab-panel">
-          <ChromeTabs tabs={DPS_WINDOW_TABS} activeId={activeWindow} onSelect={id => setActiveWindow(id as DpsWindowKey)} />
+          <ChromeTabs tabs={DPS_WINDOW_TABS} activeId={activeWindow} onSelect={id => setActiveTab(id as DpsWindowKey)} />
           <div className="rankings-tab-panel-body">
             <div className="ranking-list">
               {status === 'loading' && entries.length === 0 && (

@@ -7,7 +7,7 @@ import { DataLoader } from '../../utils/DataLoader';
 import { CHARACTER_DEFAULTS } from '../../data/db';
 import { r0WeaponFor } from '../../store/useRosterStore';
 import { runOnDefaultBuilds } from '../../utils/energyBuild';
-import type { DpsWindowKey } from '../../types/results';
+import type { RankingTab } from '../../data/rankingTabs';
 
 interface Variant { promise: Promise<void>; entry?: RankingEntry; failed?: boolean }
 
@@ -63,13 +63,13 @@ const NO_PINS: RankingPin[] = [];
 
 /** `tags`: characters the team must have. `pins` resolve regardless of filters. */
 export function useRankedList(
-  entries: RankingEntry[], filters: RankingFilters, tags: string[], activeWindow: DpsWindowKey, pins: RankingPin[] = NO_PINS
+  entries: RankingEntry[], filters: RankingFilters, tags: string[], activeTab: RankingTab, pins: RankingPin[] = NO_PINS
 ): RankedList {
   const [version, bump] = useReducer((n: number) => n + 1, 0);
 
   const { listed, pinnedRuns, missingR0 } = useMemo(() => {
     const missing = new Set<string>();
-    const listed = filterRankingEntries(entries, { ...filters, show: 'all' }, tags, activeWindow).flatMap(entry => {
+    const listed = filterRankingEntries(entries, { ...filters, show: 'all' }, tags, activeTab).flatMap(entry => {
       const units = r0Units(entry, filters.signatures);
       const without = units.filter(({ character }) => !r0WeaponFor(character));
       without.forEach(({ character }) => missing.add(character));
@@ -80,7 +80,7 @@ export function useRankedList(
       return entry ? [{ entry, r0Slots }] : [];
     });
     return { listed, pinnedRuns, missingR0: [...missing].sort() };
-  }, [entries, filters, tags, activeWindow, pins]);
+  }, [entries, filters, tags, activeTab, pins]);
 
   useEffect(() => {
     let alive = true;
@@ -101,9 +101,9 @@ export function useRankedList(
       return variant?.entry ? [variant.entry] : [];
     });
     const pinned = resolve(pinnedRuns);
-    const visible = filterRankingEntries(resolve(listed), filters, tags, activeWindow);
+    const visible = filterRankingEntries(resolve(listed), filters, tags, activeTab);
     return { visible, pinned, pending, missingR0 };
     // version: a variant finished.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [listed, pinnedRuns, missingR0, filters, tags, activeWindow, version]);
+  }, [listed, pinnedRuns, missingR0, filters, tags, activeTab, version]);
 }

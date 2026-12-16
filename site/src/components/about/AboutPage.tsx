@@ -192,7 +192,7 @@ export const AboutPage: React.FC = () => {
           </AboutSection>
 
           <AboutSection id="rankings" title="Rotation Rankings and the Timeline" tag="rankings/, timeline/, useRankingsStore">
-            <p className="about-note">The leaderboard reads one generated <code>index.json</code> of Default-build results, exported from the calculator and committed to the data repo. Nothing is simulated to build the list; a row's timeline recalculates that one entry when expanded.</p>
+            <p className="about-note">The leaderboard reads one generated <code>index.json</code> of Default-build results, exported from the calculator and committed to the data repo. Each result also carries a difficulty rating: how every press is made and how fast they come, in real time, plus the DPS lost when reactions are slower (<code>logic/difficulty</code>). Nothing is simulated to build the list; a row's timeline recalculates that one entry when expanded.</p>
             <h3 className="about-subhead caps-tag">The list</h3>
             <MermaidDiagram source={DIAGRAMS.rankingsList} />
             <h3 className="about-subhead caps-tag">A row's timeline</h3>

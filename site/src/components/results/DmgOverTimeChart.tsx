@@ -6,9 +6,10 @@ import { PinRotationControl } from './PinRotationControl';
 import { ResultsLegend } from './ResultsLegend';
 import { CATEGORICAL_PALETTE, colorForProvider } from './chartPalette';
 import { DpsWindowSelect } from './DpsWindowSelect';
-import { TooltipManager, uiScale } from '../../utils/Common';
+import { useChartWidth } from './useChartWidth';
+import { TooltipManager } from '../../utils/Common';
 import { SegmentedToggle } from '../common/SegmentedToggle';
-import { framesToSeconds } from '../../utils/Frames';
+import { formatSecondsAsClock, framesToSeconds } from '../../utils/Frames';
 
 // In seconds, converted from Frames by toDisplaySeries.
 interface DisplayPoint { t: number; dmg: number; label?: string; move?: string; }
@@ -56,7 +57,6 @@ function edgeAnchor(x: number, width: number): 'start' | 'middle' | 'end' {
 }
 
 const formatDmg = (v: number) => (v >= 1_000_000 ? `${(v / 1_000_000).toFixed(2)}M` : `${(v / 1000).toFixed(0)}K`);
-const formatTime = (t: number) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, '0')}`;
 // Full precision for tooltips.
 const formatDmgPrecise = (v: number) => Math.round(v).toLocaleString();
 const formatTimePrecise = (t: number) => {
@@ -176,7 +176,6 @@ export const DmgOverTimeChart: React.FC = () => {
   const [mode, setMode] = useState<ViewMode>('dmg');
   const [chartType, setChartType] = useState<ChartType>('line');
   const [selectedWindow, setDpsType] = useState<DmgOverTimeKey>('twoMin');
-  const [WIDTH, setWidth] = useState(DEFAULT_WIDTH);
 
   const hasEnding = !!results?.dmgOverTimeSeries?.ending;
   // Ending stays selected across rotations without one, showing 2-Min meanwhile.
@@ -197,17 +196,7 @@ export const DmgOverTimeChart: React.FC = () => {
   // The 2-minute mark, when on the axis.
   const twoMinT = (dpsType === 'twoMin' || isEnding) && TWO_MIN >= domainMinT && TWO_MIN <= domainMaxT ? TWO_MIN : null;
 
-  // Tracks the svg width in design units.
-  useEffect(() => {
-    const el = svgRef.current;
-    if (!el) return;
-    const observer = new ResizeObserver(entries => {
-      const w = entries[0]?.contentRect.width;
-      if (w) setWidth(w / uiScale());
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [hasChart]);
+  const WIDTH = useChartWidth(svgRef, DEFAULT_WIDTH, hasChart);
 
   const series: DisplaySeries[] =
     mode === 'dmg' ? dmgSeries : dmgSeries.map(s => ({ ...s, points: buildDpsPoints(s.points, domainMinT, domainMaxT) }));
@@ -404,7 +393,7 @@ export const DmgOverTimeChart: React.FC = () => {
           for (let t = Math.ceil(domainMinT / step) * step; t <= domainMaxT; t += step) ticks.push(t);
           return ticks.map(t => (
             <text key={t} x={xScale(t)} y={HEIGHT - PAD.bottom + 16} textAnchor={edgeAnchor(xScale(t), WIDTH)} className="dmg-time-axis-label">
-              {formatTime(t)}
+              {formatSecondsAsClock(t)}
             </text>
           ));
         })()}
@@ -479,7 +468,7 @@ export const DmgOverTimeChart: React.FC = () => {
                 className="dmg-time-marker-label"
                 fill={CATEGORICAL_PALETTE[i]}
               >
-                Kill {formatTime(s.killTime)}
+                Kill {formatSecondsAsClock(s.killTime)}
               </text>
             </g>
           ) : null

@@ -303,6 +303,17 @@
 .dmg-time-marker-label { font-size: 11px; font-weight: bold; }
 .dmg-time-crosshair { stroke: rgba(255, 255, 255, 0.25); stroke-width: 1; }
 
+/* --- Difficulty --- */
+.difficulty-stars { position: relative; display: inline-block; line-height: 1; letter-spacing: 1px; color: var(--border); white-space: nowrap; }
+.difficulty-stars-fill { position: absolute; inset: 0 auto 0 0; overflow: hidden; color: var(--accent); }
+.difficulty-panel { display: flex; align-items: center; gap: var(--space-4); }
+.difficulty-summary { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); flex-shrink: 0; font-size: 0.75rem; }
+.difficulty-summary .difficulty-stars { font-size: 1rem; }
+.difficulty-value { font-size: 2rem; font-weight: bold; line-height: 1; color: var(--text-main); font-variant-numeric: tabular-nums; }
+.difficulty-chart { flex: 1; min-width: 0; height: 8.125rem; }
+.difficulty-peak-zone { fill: var(--accent-strong); stroke: var(--accent-underline); }
+.difficulty-peak-label { fill: var(--accent-light); font-size: 11px; font-weight: bold; }
+
 /* --- Tooltip Content (rendered inside the shared .global-tooltip) --- */
 .dmg-time-tooltip-time { color: var(--text-dim); font-weight: bold; margin-bottom: 0.1875rem; }
 .dmg-time-tooltip-row { display: flex; align-items: center; gap: 0.3125rem; }

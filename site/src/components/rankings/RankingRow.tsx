@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { TeamPreview } from '../common/TeamPreview';
 import { StackedContributionBar } from './StackedContributionBar';
+import { DifficultyBar } from './DifficultyBar';
 import { ActionsMenuButton } from '../common/ActionsMenuButton';
 import { AvatarIcon } from '../common/AvatarIcon';
 import { RouteLink } from '../common/RouteLink';
@@ -11,16 +12,25 @@ import { useRankedResults, rosterOf } from './useRankedResults';
 import { loadSavedRotation } from '../../store/loadSavedRotation';
 import { useComparisonStore } from '../../store/useComparisonStore';
 import { DataLoader } from '../../utils/DataLoader';
-import { ROTATION_TYPE_LABELS, rotationTypeKey } from '../../data/rotationTypes';
+import { rotationTypeKey, rotationTypeLabel } from '../../data/rotationTypes';
+import { MAX_STARS, formatStars } from '../../data/difficulty';
+import { DIFFICULTY_TAB, windowOfTab } from '../../data/rankingTabs';
+import type { RankingTab } from '../../data/rankingTabs';
 import type { RankingEntry } from '../../store/useRankingsStore';
-import type { DpsWindowKey, RankingTag, RotationIssues } from '../../types/results';
+import type { RankingTag, RotationIssues } from '../../types/results';
 import { escapeHtml, tip, TooltipManager } from '../../utils/Common';
 import { dpsFieldOf } from '../../data/dpsWindows';
 import { calculatorPath, guidePath } from '../../config/routes';
 import { goTo } from '../../hooks/useRoute';
 
-export const RotationTypeBadge: React.FC<{ type: RankingEntry['rotationType'] }> = ({ type }) => (
-  <span className={`ranking-row-type-badge caps-tag pill-badge outline-badge ranking-row-type-${rotationTypeKey(type)}`}>{ROTATION_TYPE_LABELS[rotationTypeKey(type)]}</span>
+/** Default / Optimized, with the rotation's difficulty once rated. */
+export const RotationTypeBadge: React.FC<{ type: RankingEntry['rotationType']; difficulty?: RankingEntry['difficulty'] }> = ({ type, difficulty }) => (
+  <span
+    className={`ranking-row-type-badge caps-tag pill-badge outline-badge ranking-row-type-${rotationTypeKey(type)}`}
+    {...(difficulty ? tip(`<div>Difficulty ${formatStars(difficulty.stars)} of ${MAX_STARS}</div><div>Hardest stretch ${formatStars(difficulty.peak)}</div>`) : {})}
+  >
+    {rotationTypeLabel(type, difficulty)}
+  </span>
 );
 
 const TAG_INFO: Record<RankingTag, { label: string; about: string; issues: keyof RotationIssues }> = {
@@ -47,7 +57,7 @@ interface RankingRowProps {
   // Null when outside the list (a pin the filters exclude).
   rank: number | null;
   entry: RankingEntry;
-  activeWindow: DpsWindowKey;
+  activeTab: RankingTab;
   maxDps: number;
   // % label baseline instead of the top entry.
   baselineDps?: number;
@@ -58,8 +68,9 @@ interface RankingRowProps {
 }
 
 /** One ranked rotation, expandable to its timeline. */
-export const RankingRow: React.FC<RankingRowProps> = ({ rank, entry, activeWindow, maxDps, baselineDps, pin, guide }) => {
+export const RankingRow: React.FC<RankingRowProps> = ({ rank, entry, activeTab, maxDps, baselineDps, pin, guide }) => {
   const [isExpanded, setIsExpanded] = useState(false);
+  const activeWindow = windowOfTab(activeTab);
   const dps = entry.dpsStats[dpsFieldOf(activeWindow)] ?? 0;
   const widthPct = maxDps > 0 ? (dps / maxDps) * 100 : 0;
   const unitNames = entry.characters.filter(Boolean);
@@ -125,21 +136,25 @@ return (
           <div className="ranking-row-label-line">
             <span className="ranking-row-label">{label || 'Empty Team'}</span>
             <div className="ranking-row-badges">
-              <RotationTypeBadge type={entry.rotationType} />
+              <RotationTypeBadge type={entry.rotationType} difficulty={entry.difficulty} />
               <RankingTagBadges tags={entry.tags} issues={results?.results.issues} />
               {results?.author && (
                 <span className="ranking-row-author-badge caps-tag pill-badge outline-badge">By: {results.author}</span>
               )}
             </div>
           </div>
-          <StackedContributionBar
-            segments={segments}
-            unitNames={unitNames}
-            unitBreakdowns={unitBreakdowns}
-            widthPct={widthPct}
-            dpsValue={dps}
-            percentLabel={baselineDps ? (dps / baselineDps) * 100 : undefined}
-          />
+          {activeTab === DIFFICULTY_TAB ? (
+            <DifficultyBar difficulty={entry.difficulty} dps={dps} />
+          ) : (
+            <StackedContributionBar
+              segments={segments}
+              unitNames={unitNames}
+              unitBreakdowns={unitBreakdowns}
+              widthPct={widthPct}
+              dpsValue={dps}
+              percentLabel={baselineDps ? (dps / baselineDps) * 100 : undefined}
+            />
+          )}
         </div>
         <div className="ranking-row-menu-wrap" onClick={e => e.stopPropagation()}>
           {mainLink && (

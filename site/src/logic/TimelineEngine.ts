@@ -175,8 +175,9 @@ export class TimelineEngineClass {
 
     this.isRecalculating = true;
     this._run = RUN_PROFILES[options.mode ?? 'full'];
-    this._reactionFrames = toFrames(options.reactionTime === false ? 0 : GAME_DEFAULTS.reactionTime);
-    this._gateReactionFrames = toFrames(options.reactionTime === false ? 0 : GAME_DEFAULTS.gateReactionTime);
+    const reactionScale = options.reactionTime === false ? 0 : options.reactionScale ?? 1;
+    this._reactionFrames = toFrames(GAME_DEFAULTS.reactionTime * reactionScale);
+    this._gateReactionFrames = toFrames(GAME_DEFAULTS.gateReactionTime * reactionScale);
     this._gate = null;
     this._cutReaction = null;
     this._moveDataCache = new Map();

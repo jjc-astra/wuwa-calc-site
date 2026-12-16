@@ -3,7 +3,10 @@ import { persist } from 'zustand/middleware';
 import { persistStorage } from '../utils/safeLocalStorage';
 import { DataLoader } from '../utils/DataLoader';
 import { checkResultsFreshness } from '../utils/dataFreshness';
-import type { RankingIndexEntry, ResultsFile, DpsWindowKey } from '../types/results';
+import type { RankingIndexEntry, ResultsFile } from '../types/results';
+import { DIFFICULTY_TAB, windowOfTab } from '../data/rankingTabs';
+import type { RankingTab } from '../data/rankingTabs';
+import { MAX_STARS } from '../data/difficulty';
 import { dpsFieldOf } from '../data/dpsWindows';
 import { rotationTypeKey } from '../data/rotationTypes';
 import { DEFAULT_RANKING_FILTERS, RANKING_ELEMENTS, RANKING_DMG_CATEGORIES } from '../components/rankings/RankingFilterToolbar';
@@ -30,13 +33,17 @@ const GROUP_KEYS: Record<Exclude<RankingShow, 'all'>, (entry: RankingEntry) => s
   metaTeam: entry => entry.characters[0]
 };
 
-/** Filters, best-per-group dedupe, then DPS-descending sort. `tags`: characters the team must have. */
+/** Filters, best-per-group dedupe, then the tab's value, highest first. `tags`: characters the team must have. */
 export function filterRankingEntries(
   entries: RankingEntry[],
   filters: RankingFilters,
   tags: string[],
-  activeWindow: DpsWindowKey
+  activeTab: RankingTab
 ): RankingEntry[] {
+  const dpsOf = (entry: RankingEntry) => entry.dpsStats[dpsFieldOf(windowOfTab(activeTab))] ?? 0;
+  const starsOf = (entry: RankingEntry) => entry.difficulty?.stars ?? -1;
+  const { min, max } = filters.difficulty;
+  const difficultyFilterActive = min > 0 || max < MAX_STARS;
   const elementFilterActive = filters.elements.length < RANKING_ELEMENTS.length;
   const categoryFilterActive = filters.dmgCategories.length < RANKING_DMG_CATEGORIES.length;
 
@@ -52,6 +59,7 @@ export function filterRankingEntries(
       if (seq < range.min || seq > range.max) return false;
     }
     if (filters.rotationStyle !== 'any' && rotationTypeKey(entry.rotationType) !== filters.rotationStyle) return false;
+    if (difficultyFilterActive && !(starsOf(entry) >= min && starsOf(entry) <= max)) return false;
     const issueTags = entry.tags ?? [];
     const group = issueTags.includes('legacy') ? 'legacy' : issueTags.includes('experimental') ? 'experimental' : 'clean';
     if (!filters.tagGroups.includes(group)) return false;
@@ -68,16 +76,14 @@ export function filterRankingEntries(
     for (const entry of candidates) {
       const key = groupKey(entry);
       const existing = bestByGroup.get(key);
-      const dps = entry.dpsStats[dpsFieldOf(activeWindow)] ?? 0;
-      const existingDps = existing ? existing.dpsStats[dpsFieldOf(activeWindow)] ?? 0 : -Infinity;
-      if (!existing || dps > existingDps) bestByGroup.set(key, entry);
+      if (!existing || dpsOf(entry) > dpsOf(existing)) bestByGroup.set(key, entry);
     }
     candidates = Array.from(bestByGroup.values());
   }
 
   return candidates
     .slice()
-    .sort((a, b) => (b.dpsStats[dpsFieldOf(activeWindow)] ?? 0) - (a.dpsStats[dpsFieldOf(activeWindow)] ?? 0));
+    .sort((a, b) => (activeTab === DIFFICULTY_TAB ? starsOf(b) - starsOf(a) : 0) || dpsOf(b) - dpsOf(a));
 }
 
 interface RankingsState {
@@ -88,11 +94,11 @@ interface RankingsState {
   load: () => Promise<void>;
 
   // Persisted.
-  activeWindow: DpsWindowKey;
+  activeTab: RankingTab;
   searchTags: string[];
   pins: RankingPin[];
   filters: RankingFilters;
-  setActiveWindow: (window: DpsWindowKey) => void;
+  setActiveTab: (tab: RankingTab) => void;
   setSearchTags: (searchTags: string[]) => void;
   togglePin: (entry: RankingEntry) => void;
   // Default search, filters and window; pins stay.
@@ -116,13 +122,13 @@ export const useRankingsStore = create<RankingsState>()(
   status: 'idle',
   entries: [],
   error: null,
-  activeWindow: 'twoMin',
+  activeTab: 'twoMin',
   searchTags: [],
   pins: [],
   filters: DEFAULT_RANKING_FILTERS,
-  setActiveWindow: (activeWindow) => set({ activeWindow }),
+  setActiveTab: (activeTab) => set({ activeTab }),
   setSearchTags: (searchTags) => set({ searchTags }),
-  resetView: () => set({ searchTags: [], filters: DEFAULT_RANKING_FILTERS, activeWindow: 'twoMin', page: 1 }),
+  resetView: () => set({ searchTags: [], filters: DEFAULT_RANKING_FILTERS, activeTab: 'twoMin', page: 1 }),
   togglePin: ({ id, r0Slots = [] }) => set(({ pins }) => {
     const key = entryKey({ id, r0Slots });
     const others = pins.filter(pin => entryKey(pin) !== key);
@@ -158,7 +164,7 @@ export const useRankingsStore = create<RankingsState>()(
       name: 'wuwa_rankings_ui_cache',
       storage: persistStorage(),
       partialize: (state) => ({
-        activeWindow: state.activeWindow,
+        activeTab: state.activeTab,
         searchTags: state.searchTags,
         pins: state.pins,
         filters: state.filters,
@@ -174,8 +180,8 @@ export const useRankingsStore = create<RankingsState>()(
           filters: {
             ...currentState.filters,
             ...(persisted.filters || {}),
-            // Optimized was saved as unclassified.
-            ...((persisted.filters?.rotationStyle as string) === 'unclassified' && { rotationStyle: 'optimized' as const })
+            // Optimized was saved as unclassified, and Quickswap was a style of its own.
+            ...(['unclassified', 'quickswap'].includes(persisted.filters?.rotationStyle as string) && { rotationStyle: 'optimized' as const })
           }
         };
       },

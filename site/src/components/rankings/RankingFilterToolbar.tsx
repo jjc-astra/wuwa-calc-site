@@ -6,6 +6,7 @@ import { ELEMENT_COLORS } from '../../utils/Common';
 import { colorForLabel } from '../results/chartPalette';
 import { ROTATION_TYPE_OPTIONS } from '../../data/rotationTypes';
 import type { SavedRotationType } from '../../data/rotationTypes';
+import { MAX_STARS } from '../../data/difficulty';
 import { ELEMENTS } from '../../data/gameVocab';
 import type { CastType, ElementName } from '../../data/gameVocab';
 
@@ -20,6 +21,8 @@ export interface RankingFilters {
   // Per slot: signature (R1), else the unit's R0 weapon.
   signatures: [boolean, boolean, boolean];
   rotationStyle: 'any' | SavedRotationType;
+  // In stars.
+  difficulty: RangeValue;
   show: RankingShow;
   // Shown tag groups (a rotation's group is its worst tag, or clean).
   tagGroups: RankingTagGroup[];
@@ -40,6 +43,7 @@ export const DEFAULT_RANKING_FILTERS: RankingFilters = {
   ],
   signatures: [true, true, true],
   rotationStyle: 'any',
+  difficulty: { min: 0, max: MAX_STARS },
   show: 'bestRotation',
   tagGroups: ['clean', 'experimental'],
   elements: [...RANKING_ELEMENTS],
@@ -134,6 +138,14 @@ export const RotationStyleToggle: React.FC<RankingFilterToolbarProps> = ({ filte
   />
 );
 
+export const DifficultyFilter: React.FC<RankingFilterToolbarProps> = ({ filters, onChange }) => (
+  <div className="ranking-seq-row">
+    <span className="ranking-seq-row-label caps-label">Stars</span>
+    <RangeSlider min={0} max={MAX_STARS} step={0.5} tickStep={1} value={filters.difficulty} onChange={difficulty => onChange({ ...filters, difficulty })} />
+    <span className="ranking-difficulty-range">{filters.difficulty.min} to {filters.difficulty.max}★</span>
+  </div>
+);
+
 export const ShowToggle: React.FC<RankingFilterToolbarProps> = ({ filters, onChange }) => (
   <SegmentedToggle
     ariaLabel="Rotations shown"
@@ -170,6 +182,9 @@ export const RankingFilterToolbar: React.FC<RankingFilterToolbarProps> = ({ filt
       <RotationStyleToggle filters={filters} onChange={onChange} />
       <ShowToggle filters={filters} onChange={onChange} />
       <TagGroupToggle filters={filters} onChange={onChange} />
+
+      <div className="panel-header-tiny">Difficulty</div>
+      <DifficultyFilter filters={filters} onChange={onChange} />
 
       <div className="panel-header-tiny">DMG Type</div>
       <div className="ranking-dmgtype-columns">

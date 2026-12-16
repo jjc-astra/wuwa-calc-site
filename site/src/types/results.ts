@@ -2,6 +2,7 @@
 
 import type { Frames } from '../utils/Frames';
 import type { DpsWindowKey } from '../data/dpsWindows';
+import type { PressStyle } from '../data/difficulty';
 import type { TeamSlot, EnemyStats } from './index';
 
 export type { DpsWindowKey };
@@ -77,6 +78,31 @@ export interface ContributionForWindow {
 // Per DPS window, plus the Ending Rotation when there is one.
 export type DmgOverTimeSet = Record<DpsWindowKey, DmgOverTimeSeries> & { ending?: DmgOverTimeSeries };
 
+/** How hard a run is to play, before the DPS lost to slower reactions (logic/difficulty). */
+export interface DifficultyScore {
+  score: number;
+  // The hardest stretch on its own.
+  peakScore: number;
+}
+
+/** A rated run with what its chart shows. Times are real seconds: cutscenes count. */
+export interface DifficultyRun extends DifficultyScore {
+  seconds: number;
+  line: Array<{ t: number; score: number }>;
+  peakZone: { start: number; end: number };
+  // Who takes the field, when.
+  field: Array<{ t: number; unit: string }>;
+  presses: Array<{ t: number; style: PressStyle }>;
+}
+
+/** A ranked rotation's rating. */
+export interface RankedDifficulty {
+  stars: number;
+  peak: number;
+  // Share of the 2-minute DPS lost with slower reactions.
+  reactionLoss: number;
+}
+
 export interface RotationResults {
   dpsStats: DpsStats;
   dmgOverTimeSeries: DmgOverTimeSet;
@@ -84,6 +110,8 @@ export interface RotationResults {
   // Null when skipped.
   substatWorth: Record<string, SubstatWorthRow[]> | null;
   energyRequirements?: Record<string, EnergyRequirement>;
+  // Missing from results saved before it was added.
+  difficulty?: DifficultyRun;
 }
 
 // Energy Regen needed for every Energy-spending cast; set by the bottleneck cast.
@@ -106,18 +134,20 @@ export interface RotationIssues {
   warnings: string[];
 }
 
-// DPS, contribution and required Energy Regen only.
-export type RotationSummary = Pick<RotationResults, 'dpsStats' | 'contribution' | 'energyRequirements'> & { issues?: RotationIssues };
+// DPS, contribution, required Energy Regen and difficulty only.
+export type RotationSummary = Pick<RotationResults, 'dpsStats' | 'contribution' | 'energyRequirements'> & { issues?: RotationIssues; difficulty?: DifficultyScore };
 
 // --- Saved rotation / results files (data repo: character_results/) ---
 
-export type RotationType = 'linear' | 'optimized' | 'quickswap' | null;
+export type RotationType = 'linear' | 'optimized' | null;
 
 export interface RotationSettings {
   startEnergy?: boolean;
   startConcerto?: boolean;
   endingRotationEnabled?: boolean;
   endRotationStartsEarlier?: boolean;
+  // Difficulty runs only; never saved.
+  reactionScale?: number;
 }
 
 export interface CalcInput {
@@ -146,7 +176,7 @@ export interface ResultsFile {
   rotationType?: RotationType;
   team: TeamSlot[];
   enemy: EnemyStats;
-  results: RotationSummary;
+  results: Omit<RotationSummary, 'difficulty'> & { difficulty?: RankedDifficulty };
 }
 
 export type RosterSlot = Pick<TeamSlot, 'character' | 'sequence' | 'weapon' | 'rank' | 'mainSet' | 'subSet' | 'subSet2a' | 'subSet2b' | 'mainEcho' | 'layout'>;
@@ -172,4 +202,5 @@ export interface RankingIndexEntry {
   dpsStats: DpsStats;
   majority: RankingMajority;
   tags?: RankingTag[];
+  difficulty?: Pick<RankedDifficulty, 'stars' | 'peak'>;
 }

@@ -6,11 +6,12 @@ export type WeaponType = 'Broadblade' | 'Sword' | 'Rectifier' | 'Gauntlets' | 'P
 export type ElementType = ElementName;
 export type ScalarStat = 'ATK' | 'DEF' | 'HP';
 
-/** Engine run options. `reactionTime`: add GAME_DEFAULTS.reactionTime / gateReactionTime where the player reacts (default on). Swaps always take swapTime. */
+/** Engine run options. `reactionTime`: add GAME_DEFAULTS.reactionTime / gateReactionTime where the player reacts (default on); `reactionScale`: multiplies both. Swaps always take swapTime. */
 export interface RunOptions {
   startEnergy?: boolean;
   startConcerto?: boolean;
   reactionTime?: boolean;
+  reactionScale?: number;
 }
 
 export interface BaseStats {

@@ -13,13 +13,15 @@ interface RangeSliderProps {
   value: RangeValue;
   onChange: (next: RangeValue) => void;
   step?: number;
+  // Labeled marks; each step by default.
+  tickStep?: number;
 }
 
-export const RangeSlider: React.FC<RangeSliderProps> = ({ min, max, value, onChange, step = 1 }) => {
+export const RangeSlider: React.FC<RangeSliderProps> = ({ min, max, value, onChange, step = 1, tickStep = step }) => {
   const span = max - min || 1;
   const fillLeft = ((value.min - min) / span) * 100;
   const fillRight = ((max - value.max) / span) * 100;
-  const ticks = Array.from({ length: Math.floor((max - min) / step) + 1 }, (_, i) => min + i * step);
+  const ticks = Array.from({ length: Math.floor((max - min) / tickStep) + 1 }, (_, i) => min + i * tickStep);
 
   const handleMinChange = (raw: number) => {
     const next = CommonUtils.clampToRange(raw, min, value.max);
@@ -42,7 +44,7 @@ export const RangeSlider: React.FC<RangeSliderProps> = ({ min, max, value, onCha
           max={max}
           step={step}
           value={value.min}
-          onChange={e => handleMinChange(parseInt(e.target.value, 10))}
+          onChange={e => handleMinChange(Number(e.target.value))}
         />
         <input
           type="range"
@@ -51,7 +53,7 @@ export const RangeSlider: React.FC<RangeSliderProps> = ({ min, max, value, onCha
           max={max}
           step={step}
           value={value.max}
-          onChange={e => handleMaxChange(parseInt(e.target.value, 10))}
+          onChange={e => handleMaxChange(Number(e.target.value))}
         />
       </div>
       <div className="range-slider-ticks">

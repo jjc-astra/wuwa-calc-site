@@ -1,8 +1,11 @@
 // Builds the exported rotation file, and the ranked results scripts/recalc-results.mjs generates from it.
 import { recommendedBuildFor } from '../store/useRosterStore';
 import { runOnDefaultBuilds } from './energyBuild';
+import { runSummaryCalculation } from '../workers/runFullCalculation';
+import { difficultyStars, reactionLossOf } from '../logic/difficulty';
+import { DIFFICULTY } from '../data/difficulty';
 import type { TeamSlot } from '../types';
-import type { RotationFile, ResultsFile, RotationType, CalcInput } from '../types/results';
+import type { RotationFile, ResultsFile, RotationType, RotationSummary, RankedDifficulty, CalcInput } from '../types/results';
 import { defaultEnemyStats } from '../data/db';
 import { CommonUtils, sha256Hex } from './Common';
 import { SLOT_SET_FIELDS } from './TeamUtils';
@@ -47,11 +50,23 @@ export async function buildRotationFile(source: CalcInput, { author, rotationTyp
   return { format: 2, hash, rotation, team, settings, enemy, ...(rotationType ? { rotationType } : {}), ...(author ? { author } : {}) };
 }
 
+const rounded = (v: number) => Number(v.toFixed(3));
+
+// Rated with the DPS it loses when every reaction is slower.
+async function rankedDifficulty(input: CalcInput, { difficulty, dpsStats }: RotationSummary): Promise<RankedDifficulty | undefined> {
+  if (!difficulty) return undefined;
+  const slower = await Promise.all(DIFFICULTY.reactionScales.map(reactionScale => runSummaryCalculation({ ...input, settings: { ...input.settings, reactionScale } })));
+  const reactionLoss = reactionLossOf(dpsStats, slower.map(run => run.dpsStats));
+  const { stars, peak } = difficultyStars(difficulty, reactionLoss);
+  return { stars: rounded(stars), peak: rounded(peak), reactionLoss: rounded(reactionLoss) };
+}
+
 /** A rotation file's ranked results: default builds with the Energy Regen it needs, weapon at R1, default target. */
 export async function buildRankedResults(file: RotationFile): Promise<ResultsFile> {
   const { rotation, settings, hash, author, rotationType } = file;
   const enemy = defaultEnemyStats();
   const { team, results } = await runOnDefaultBuilds({ rotation, team: file.team, settings, enemy });
+  const difficulty = await rankedDifficulty({ rotation, team, settings, enemy }, results);
   return {
     format: 2,
     hash,
@@ -60,6 +75,6 @@ export async function buildRankedResults(file: RotationFile): Promise<ResultsFil
     ...(author ? { author } : {}),
     team,
     enemy,
-    results: { dpsStats: results.dpsStats, contribution: results.contribution, issues: results.issues }
+    results: { dpsStats: results.dpsStats, contribution: results.contribution, issues: results.issues, ...(difficulty && { difficulty }) }
   };
 }

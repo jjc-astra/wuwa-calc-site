@@ -20,6 +20,7 @@ import { SegmentedToggle } from '../common/SegmentedToggle';
 import type { RangeValue } from '../common/RangeSlider';
 import { ResultsSourceContext } from '../results/ResultsSource';
 import { DpsPanel } from '../results/DpsPanel';
+import { DifficultyPanel } from '../results/DifficultyPanel';
 import { TeamContributionPanel } from '../results/TeamContributionPanel';
 import { RotationTimePanel } from '../results/RotationTimePanel';
 import { SubstatWorthChart } from '../results/SubstatWorthChart';
@@ -263,6 +264,7 @@ const GuideContent: React.FC<GuideContentProps> = ({ character, entries, guideEn
             {full.results && (
               <>
                 <DpsPanel />
+                {selectedJob && <GuideDifficulty entry={selectedJob.entry} />}
                 <div className="guide-pair-weighted guide-pair-contribution">
                   <RotationTimePanel />
                   <TeamContributionPanel />
@@ -364,6 +366,11 @@ const GuideContent: React.FC<GuideContentProps> = ({ character, entries, guideEn
   );
 };
 
+// The shown run, with the DPS its ranked rotation loses to slower reactions.
+const GuideDifficulty: React.FC<{ entry: RankingEntry }> = ({ entry }) => (
+  <DifficultyPanel reactionLoss={useRankedResults(entry)?.results.difficulty?.reactionLoss} />
+);
+
 interface GuideConfigPanelProps {
   group: GuideTeamGroup;
   config: GuideConfig;
@@ -388,7 +395,7 @@ const GuideConfigPanel: React.FC<GuideConfigPanelProps> = ({ group, config, unit
       <div className="results-card-header">
         <span>Team Setup</span>
         <div className="results-card-header-controls">
-          <RotationTypeBadge type={group.rotationType} />
+          <RotationTypeBadge type={group.rotationType} difficulty={selectedJob.entry.difficulty} />
           <RankingTagBadges tags={selectedJob.entry.tags} issues={results?.results.issues} />
           {isDefault
             ? <span className="guide-default-badge caps-tag pill-badge outline-badge">Default Setup</span>

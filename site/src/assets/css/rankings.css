@@ -81,6 +81,7 @@
 }
 .ranking-toolbar .segmented-toggle-btn { flex: 1; }
 .ranking-seq-row .segmented-toggle { flex-shrink: 0; margin-left: auto; }
+.ranking-difficulty-range { margin-left: auto; color: var(--text-dim); font-size: 0.75rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 .ranking-seq-row { display: flex; align-items: center; gap: var(--space-3); }
 .ranking-seq-row-label {
@@ -274,7 +275,6 @@
 /* --- Type / Author Badges (.outline-badge) --- */
 .ranking-row-type-linear { color: color-mix(in srgb, #3987e5 70%, white); border-color: color-mix(in srgb, #3987e5 50%, var(--border)); }
 .ranking-row-type-optimized { color: color-mix(in srgb, #2fa889 70%, white); border-color: color-mix(in srgb, #2fa889 50%, var(--border)); }
-.ranking-row-type-quickswap { color: color-mix(in srgb, #d55181 70%, white); border-color: color-mix(in srgb, #d55181 50%, var(--border)); }
 .ranking-row-tag-experimental { color: color-mix(in srgb, #e0a030 75%, white); border-color: color-mix(in srgb, #e0a030 50%, var(--border)); }
 .ranking-row-tag-legacy { color: var(--text-dim); border-color: var(--border); border-style: dashed; }
 .ranking-row-author-badge { text-transform: none; letter-spacing: normal; }
@@ -334,6 +334,7 @@ a.ranking-row-menu-btn { width: 1.75rem; }
     cursor: pointer;
     transition: opacity 0.15s;
 }
+.ranking-bar-segment.is-difficulty { background: color-mix(in srgb, var(--accent) 65%, transparent); cursor: inherit; }
 .ranking-bar-label {
     position: absolute;
     left: var(--space-3);

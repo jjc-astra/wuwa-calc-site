@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { useRankingsStore, entryKey } from '../../store/useRankingsStore';
-import { DPS_WINDOW_TABS } from '../results/chartPalette';
+import { RANKING_TABS, windowOfTab } from '../../data/rankingTabs';
+import type { RankingTab } from '../../data/rankingTabs';
 import { dpsFieldOf } from '../../data/dpsWindows';
 import { ChromeTabs } from '../results/ChromeTabs';
 import { RankingFilterToolbar } from './RankingFilterToolbar';
@@ -10,7 +11,6 @@ import { RankingTagSearch } from './RankingTagSearch';
 import { RankedListStatus } from './RankedListStatus';
 import { useRankedList } from './useRankedList';
 import type { RankingEntry } from '../../store/useRankingsStore';
-import type { DpsWindowKey } from '../../types/results';
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50];
 
@@ -18,7 +18,7 @@ const PAGE_SIZE_OPTIONS = [10, 20, 50];
 export const RotationRankingsPage: React.FC = () => {
   const {
     status, entries, error, load,
-    activeWindow, setActiveWindow,
+    activeTab, setActiveTab,
     searchTags, setSearchTags,
     pins, togglePin,
     filters, setFilters,
@@ -30,14 +30,14 @@ export const RotationRankingsPage: React.FC = () => {
     load();
   }, [load]);
 
-  const list = useRankedList(entries, filters, searchTags, activeWindow, pins);
+  const list = useRankedList(entries, filters, searchTags, activeTab, pins);
   const { visible, pinned } = list;
   // Pinned rows sit on top, with the rank they'd have in the list.
   const ranks = useMemo(() => new Map(visible.map((entry, i) => [entryKey(entry), i + 1])), [visible]);
   const pinnedKeys = new Set(pins.map(entryKey));
   const unpinned = visible.filter(entry => !pinnedKeys.has(entryKey(entry)));
 
-  const maxDps = Math.max(0, ...[...pinned, ...visible.slice(0, 1)].map(entry => entry.dpsStats[dpsFieldOf(activeWindow)] ?? 0));
+  const maxDps = Math.max(0, ...[...pinned, ...visible.slice(0, 1)].map(entry => entry.dpsStats[dpsFieldOf(windowOfTab(activeTab))] ?? 0));
 
   // Reset to page 1 on filter changes, but not on rehydration.
   const skippedHydrationRun = useRef(false);
@@ -45,7 +45,7 @@ export const RotationRankingsPage: React.FC = () => {
     if (!hasHydrated) return;
     if (!skippedHydrationRun.current) { skippedHydrationRun.current = true; return; }
     setPage(1);
-  }, [searchTags, filters, activeWindow, hasHydrated, setPage]);
+  }, [searchTags, filters, activeTab, hasHydrated, setPage]);
 
   const totalPages = Math.max(1, Math.ceil(unpinned.length / pageSize));
   // Entries can shrink under the current page.
@@ -59,7 +59,7 @@ export const RotationRankingsPage: React.FC = () => {
         key={key}
         rank={ranks.get(key) ?? null}
         entry={entry}
-        activeWindow={activeWindow}
+        activeTab={activeTab}
         maxDps={maxDps}
         pin={{ isPinned: pinnedKeys.has(key), onToggle: () => togglePin(entry) }}
       />
@@ -78,7 +78,7 @@ export const RotationRankingsPage: React.FC = () => {
         <div className="rankings-main">
           <div className="panel-header-main">Rankings</div>
           <div className="rankings-tab-panel">
-            <ChromeTabs tabs={DPS_WINDOW_TABS} activeId={activeWindow} onSelect={id => setActiveWindow(id as DpsWindowKey)} />
+            <ChromeTabs tabs={RANKING_TABS} activeId={activeTab} onSelect={id => setActiveTab(id as RankingTab)} />
             <div className="rankings-tab-panel-body">
               <div className="ranking-list">
                 {status === 'loading' && entries.length === 0 && (

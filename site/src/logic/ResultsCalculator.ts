@@ -6,6 +6,7 @@ import { CHARACTER_DEFAULTS, STAT_DB, STAT_NAME_MAP } from '../data/db';
 import { PRIMARY_DMG_TYPES } from '../data/gameVocab';
 import { DPS_WINDOWS, ENDING_SERIES } from '../data/dpsWindows';
 import { toRunInput, splitLoopSegments, firstLoopStartOf, loopTiming, repeatLoop, rowGameEnd, loopCycleBounds, endingPlacement, TWO_MIN } from './rotationRows';
+import { rateRun } from './difficulty';
 import { teamCharacters } from '../utils/TeamUtils';
 import type { HitConfig, TeamSlot, DamageInstanceResult, EnemyStats, RunOptions } from '../types';
 import { type Frames, toFrames, roundFrames, framesToSeconds } from '../utils/Frames';
@@ -564,10 +565,11 @@ function simulateHits(...[rows, team, options, enemyConfig, loopStartIndex, endi
 const energyRequirementsOf = (sim: Simulated, team: TeamSlot[], options: RunOptions) =>
   buildEnergyRequirements(sim.twoMin.evaluatedRows, team, !!options.startEnergy, sim, sim.twoMin.cycleEnds);
 
-// DPS, contribution and required Energy Regen only.
+// DPS, contribution, required Energy Regen and difficulty only.
 export function buildRotationSummary(...args: ResultsArgs): RotationSummary {
   const sim = simulateHits(...args);
-  return { dpsStats: buildDpsStats(sim), contribution: buildAllContribution(sim), energyRequirements: energyRequirementsOf(sim, args[1], args[2]) };
+  const { score, peakScore } = rateRun(sim.twoMin.evaluatedRows);
+  return { dpsStats: buildDpsStats(sim), contribution: buildAllContribution(sim), energyRequirements: energyRequirementsOf(sim, args[1], args[2]), difficulty: { score, peakScore } };
 }
 
 // Required Energy Regen per unit: solves each window between spends for gear ER; the max wins.
@@ -644,6 +646,7 @@ export function buildRotationResults(args: Readonly<ResultsArgs>, { withSubstatW
     dmgOverTimeSeries: buildAllDmgOverTime(sim, enemyConfig.hp),
     contribution: buildAllContribution(sim),
     substatWorth: withSubstatWorth ? buildSubstatWorth(substatWorthSample(hits, sim.loopStartTime, loopEnds), team) : null,
-    energyRequirements: energyRequirementsOf(sim, team, options)
+    energyRequirements: energyRequirementsOf(sim, team, options),
+    difficulty: rateRun(sim.twoMin.evaluatedRows)
   };
 }

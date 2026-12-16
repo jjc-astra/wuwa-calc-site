@@ -8,7 +8,7 @@ import { SegmentedToggle } from '../common/SegmentedToggle';
 import type { RangeValue } from '../common/RangeSlider';
 import { tip } from '../../utils/Common';
 import { IMAGE_FOLDERS } from '../../data/db';
-import { ROTATION_TYPE_LABELS, rotationTypeKey } from '../../data/rotationTypes';
+import { rotationTypeLabel } from '../../data/rotationTypes';
 import { metricValue, rankEndpoints, weaponsForUnit } from './guideModel';
 import { selectableOptions } from '../../utils/selectableContent';
 import type { GuideJob, GuideMeasure, GuideScope, SequenceDef, WeaponDef, EchoDef, EchoSetDef, EchoBuild, EchoCompare, GuideConfig, TeamDef } from './guideModel';
@@ -43,7 +43,7 @@ export const TeamComparison: React.FC<SectionProps & { defs: TeamDef[]; onSelect
       label: def.group.label,
       labelTooltip: def.group.label,
       values: [rowValue(summaries, def.job, unit, measure)],
-      tag: ROTATION_TYPE_LABELS[rotationTypeKey(def.group.rotationType)],
+      tag: rotationTypeLabel(def.group.rotationType, def.job.entry.difficulty),
       isSelected: def.isCurrent,
       error: summaries.error(def.job.key)
     }))
