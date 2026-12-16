@@ -68,7 +68,7 @@ export const DIAGRAMS = {
     PG --> V
     PO --> V
     PL --> V
-    V["App renders the view<br/>calculator: ResultsPanel + TeamBuilder + RotationBuilder<br/>builder: MechanicsBuilder · rankings: RotationRankingsPage<br/>guide: CharacterGuidePage · about: AboutPage<br/>landing: LandingPage, a card per NAV_ITEM"]:::ui
+    V["App renders the view<br/>calculator: ResultsPanel + TeamBuilder + RotationBuilder<br/>builder: MechanicsBuilder · rankings: RotationRankingsPage<br/>guide: CharacterGuidePage · about: AboutPage<br/>landing: LandingPage, a card per NAV_ITEM,<br/>LATEST_CHARACTERS, top teams, NEWS"]:::ui
     V --> VT["document.title +<br/>GoatCounter pageview"]:::ui
   `,
   teamEdits: `

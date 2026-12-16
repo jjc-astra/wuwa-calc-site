@@ -9,6 +9,7 @@ import type { RankingTab } from '../data/rankingTabs';
 import { MAX_STARS } from '../data/difficulty';
 import { dpsFieldOf } from '../data/dpsWindows';
 import { rotationTypeKey } from '../data/rotationTypes';
+import { ROLE_LABELS } from '../data/rankingRoles';
 import { DEFAULT_RANKING_FILTERS, RANKING_ELEMENTS, RANKING_DMG_CATEGORIES } from '../components/rankings/RankingFilterToolbar';
 import type { RankingFilters, RankingShow, RankingElement, RankingDmgCategory } from '../components/rankings/RankingFilterToolbar';
 
@@ -28,6 +29,13 @@ export interface RankingSearchTag { character: string; slot: number | null }
 /** Whether the team has every tagged character, each in the slot asked for. */
 export const matchesTags = (entry: RankingEntry, tags: RankingSearchTag[]): boolean =>
   tags.every(({ character, slot }) => (slot === null ? entry.characters.includes(character) : entry.characters[slot] === character));
+
+/** The roles (team slots) a tagged character fills in teams that fit the other tags, plus the one picked. */
+export function rolesOf({ character, slot }: RankingSearchTag, entries: RankingEntry[], tags: RankingSearchTag[]): number[] {
+  const others = tags.filter(tag => tag.character !== character);
+  const fitting = entries.filter(entry => matchesTags(entry, others));
+  return ROLE_LABELS.map((_, i) => i).filter(i => i === slot || fitting.some(entry => entry.characters[i] === character));
+}
 
 /** Tells an entry's R0 variants apart. */
 export const entryKey = ({ id, r0Slots = [] }: { id: string; r0Slots?: number[] }): string => (r0Slots.length > 0 ? `${id}#r0=${r0Slots.join('')}` : id);

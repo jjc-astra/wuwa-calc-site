@@ -6,7 +6,7 @@ import { DataLoader } from '../../utils/DataLoader';
 import { charThemeVars } from '../../utils/Common';
 import { IMAGE_FOLDERS } from '../../data/db';
 import { ROLE_LABELS } from '../../data/rankingRoles';
-import { matchesTags } from '../../store/useRankingsStore';
+import { matchesTags, rolesOf } from '../../store/useRankingsStore';
 import type { RankingEntry, RankingSearchTag } from '../../store/useRankingsStore';
 import { Dropdown } from '../common/Dropdown';
 
@@ -17,13 +17,6 @@ interface RankingTagSearchProps {
 }
 
 const ANY_ROLE = 'any';
-
-// The roles a tagged character fills in teams that fit the other tags, plus the one picked.
-function rolesOf({ character, slot }: RankingSearchTag, entries: RankingEntry[], tags: RankingSearchTag[]): number[] {
-  const others = tags.filter(tag => tag.character !== character);
-  const fitting = entries.filter(entry => matchesTags(entry, others));
-  return ROLE_LABELS.map((_, i) => i).filter(i => i === slot || fitting.some(entry => entry.characters[i] === character));
-}
 
 /** Character search: picks become tags, and teams must have every one, in the role chosen on it. */
 export const RankingTagSearch: React.FC<RankingTagSearchProps> = ({ entries, tags, onChange }) => {

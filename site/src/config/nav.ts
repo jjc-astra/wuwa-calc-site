@@ -8,6 +8,8 @@ export type { ViewId };
 export interface NavItem {
   id: ViewId;
   label: string;
+  // What it's for, on the home page.
+  goal: string;
   description: string;
   icon: ComponentType<IconProps>;
 }
@@ -17,25 +19,29 @@ export const NAV_ITEMS: NavItem[] = [
   {
     id: 'guide',
     label: 'Character Guide',
-    description: 'Compare a character’s teams, sequences, weapons and echoes.',
+    goal: 'Look up a character',
+    description: 'Their best teams, weapons, echoes and sequences.',
     icon: GuideIcon
   },
   {
     id: 'rankings',
     label: 'Rotation Rankings',
-    description: 'See every team’s DPS side by side, then open any of them in the guide.',
+    goal: 'Compare teams',
+    description: 'Every ranked rotation by DPS or difficulty, with its timeline.',
     icon: RankingsIcon
   },
   {
     id: 'calculator',
     label: 'Rotation Calculator',
-    description: 'Build a team rotation and calculate its total damage output.',
+    goal: 'Test your own rotation',
+    description: 'Build a team, lay out its moves and see the damage.',
     icon: CalculatorIcon
   },
   {
     id: 'builder',
     label: 'Mechanics Builder',
-    description: 'Author and edit the DSL-driven character mechanics used by the calculator.',
+    goal: 'See how it’s calculated',
+    description: 'View or edit every character’s moves, buffs and multipliers.',
     icon: BuilderIcon
   }
 ];

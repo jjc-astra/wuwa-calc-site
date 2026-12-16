@@ -20,7 +20,7 @@ export const SITE_FEATURES = {
   SHOW_SUPPORT_BUTTON: true
 };
 
-// The landing page's "Latest added characters", in display order; each opens its Character Guide.
+// The landing page's "New characters", in display order; each opens its Character Guide.
 export const LATEST_CHARACTERS = ['Lily', 'Hsin', 'Suoming'];
 
 export const SITE_LINKS = {

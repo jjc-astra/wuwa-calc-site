@@ -1,0 +1,49 @@
+// The home page's "What's new" feed, newest first. The oldest drop off past MAX_NEWS.
+import type { ViewId } from '../config/routes';
+import { DIFFICULTY_TAB } from './rankingTabs';
+import type { RankingTab } from './rankingTabs';
+
+export interface NewsItem {
+  // YYYY-MM-DD
+  date: string;
+  kind: 'new' | 'improved';
+  title: string;
+  text: string;
+  // The page it opens; none: plain text.
+  view?: ViewId;
+  // For 'rankings': the tab it opens on.
+  rankingTab?: RankingTab;
+}
+
+export const MAX_NEWS = 6;
+
+export const NEWS: NewsItem[] = [
+  {
+    date: '2026-12-16', kind: 'new', title: 'New home page',
+    text: 'See the newest characters, the top teams and recent updates at a glance.'
+  },
+  {
+    date: '2026-12-16', kind: 'new', title: 'Difficulty ratings', view: 'rankings', rankingTab: DIFFICULTY_TAB,
+    text: 'Ranked rotations now have a star rating for how hard they are to play. Filter or sort by it, or see it over time in a guide.'
+  },
+  {
+    date: '2026-12-16', kind: 'new', title: 'Over 100 new rotations', view: 'rankings',
+    text: 'Many more teams to compare, with Default and Optimized rotations.'
+  },
+  {
+    date: '2026-12-16', kind: 'new', title: 'Search by role', view: 'rankings',
+    text: 'Search a character, then pick Main DPS, Sub DPS or Support to see only those teams.'
+  },
+  {
+    date: '2026-12-16', kind: 'improved', title: 'Faster character guides', view: 'guide',
+    text: 'DPS and team comparisons show right away while the rest fills in.'
+  },
+  {
+    date: '2026-12-15', kind: 'new', title: '39 more characters', view: 'guide',
+    text: 'Almost all of them have ranked teams and a guide of their own.'
+  },
+  {
+    date: '2026-11-01', kind: 'new', title: 'Damage over time chart', view: 'calculator',
+    text: 'Follow a rotation’s damage against the boss’s HP, with a view for the ending rotation.'
+  }
+];

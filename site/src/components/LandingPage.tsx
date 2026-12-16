@@ -1,13 +1,14 @@
 import React from 'react';
 import { NAV_ITEMS } from '../config/nav';
 import type { ViewId } from '../config/nav';
-import { guidePath, viewPath } from '../config/routes';
+import { viewPath } from '../config/routes';
 import { goTo } from '../hooks/useRoute';
-import { IMAGE_FOLDERS, LATEST_CHARACTERS, SITE_LINKS } from '../data/db';
-import { DataLoader } from '../utils/DataLoader';
+import { SITE_LINKS } from '../data/db';
 import { RouteLink } from './common/RouteLink';
-import { CharacterSwitcher } from './guide/CharacterSwitcher';
-import { LibraryCard } from './common/LibraryGrid';
+import { useRankedCharacters } from './guide/useRankedCharacters';
+import { NewCharacters } from './landing/NewCharacters';
+import { TopTeams } from './landing/TopTeams';
+import { WhatsNew } from './landing/WhatsNew';
 
 interface LandingPageProps {
   onNavigate: (view: ViewId) => void;
@@ -55,7 +56,7 @@ const FAQ: { question: string; answer: React.ReactNode }[] = [
     </>
   },
   {
-    question: 'How does the Wuthering Waves damage calculation work?',
+    question: 'How is Wuthering Waves damage calculated?',
     answer: 'Each character, weapon, echo and sonata set is described as mechanics data: its skill multipliers, buffs, resources and conditions. The calculator plays the rotation through those mechanics in order, tracking which buffs are active at each hit, then applies the damage formula: the scaling stat (ATK, HP or DEF) times the skill multiplier, damage bonus, amplification, crit, and the enemy DEF and RES multipliers.'
   },
   {
@@ -64,70 +65,66 @@ const FAQ: { question: string; answer: React.ReactNode }[] = [
   }
 ];
 
-const LatestCharacters: React.FC = () => (
-  <>
-    {LATEST_CHARACTERS.map(name => (
-      <LibraryCard
-        key={name}
-        itemName={name}
-        imgFolder={IMAGE_FOLDERS.CHARACTERS}
-        rarity={DataLoader.characterDB[name]?.rarity || 5}
-        onClick={() => goTo(guidePath(name))}
-      />
-    ))}
-  </>
-);
-
-/** Home page. */
-export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, dataReady }) => {
+const RankedSections: React.FC = () => {
+  const { entries, rankedCharacters, status } = useRankedCharacters();
   return (
-    <div className="landing-page">
-      <div className="landing-main">
-        <div className="landing-hero">
-          <h1>
-            <span className="accent">WuWa</span> Calculator
-          </h1>
-          <p>A Wuthering Waves damage calculator and team rotation simulator. Compare teams, characters and investment levels, or build and optimize your own rotations.</p>
-          {dataReady && <CharacterSwitcher placeholder="Compare a Character..." />}
-        </div>
-
-        <div className="landing-grid">
-          {NAV_ITEMS.map(item => (
-            <RouteLink
-              key={item.id}
-              className="landing-card"
-              href={viewPath(item.id)}
-              onNavigate={() => onNavigate(item.id)}
-            >
-              <span className="landing-card-icon">
-                <item.icon size={24} />
-              </span>
-              <h3>{item.label}</h3>
-              <p>{item.description}</p>
-            </RouteLink>
-          ))}
-        </div>
-      </div>
-
-      <div className="landing-side">
+    <>
+      <section className="landing-section landing-new">
+        <h2 className="panel-header-main">New characters</h2>
+        <NewCharacters entries={entries} />
+      </section>
+      {status !== 'error' && (
         <section className="landing-section">
-          <h2 className="panel-header-main">Latest added characters</h2>
-          <div className="landing-latest-grid">
-            {dataReady && <LatestCharacters />}
-          </div>
+          <h2 className="panel-header-main">Top teams</h2>
+          <TopTeams entries={entries} />
+          <p className="landing-note">
+            {entries.length > 0 && <>Each Main DPS’s best team at S0, by 2-minute DPS. </>}
+            <PageLink view="rankings">{entries.length > 0 ? `See all ${entries.length} rotations for ${rankedCharacters.size} characters` : 'See the rankings'}</PageLink>
+          </p>
         </section>
-
-        <section className="landing-section landing-faq">
-          <h2 className="panel-header-main">FAQ</h2>
-          {FAQ.map(({ question, answer }) => (
-            // Shared name: one answer open at a time.
-            <details key={question} name="landing-faq">
-              <summary>{question}</summary>
-              <p>{answer}</p>
-            </details>
-          ))}
-        </section>
-      </div>
-    </div>
+      )}
+    </>
   );
 };
+
+/** Home page. */
+export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, dataReady }) => (
+  <div className="landing-page">
+    <div className="landing-hero">
+      <h1>
+        <span className="accent">WuWa</span> Calculator
+      </h1>
+      <p>A Wuthering Waves damage calculator and team rotation simulator. Compare teams, characters and investment levels, or build and optimize your own rotations.</p>
+    </div>
+
+    <div className="landing-start">
+      {NAV_ITEMS.map(item => (
+        <RouteLink key={item.id} className="landing-start-item" href={viewPath(item.id)} onNavigate={() => onNavigate(item.id)}>
+          <item.icon size={20} />
+          <div>
+            <h3>{item.goal} <span className="landing-start-page">{item.label}</span></h3>
+            <p>{item.description}</p>
+          </div>
+        </RouteLink>
+      ))}
+    </div>
+
+    <div className="landing-main">{dataReady && <RankedSections />}</div>
+
+    <section className="landing-section landing-whats-new">
+      <h2 className="panel-header-main">What’s new</h2>
+      <WhatsNew />
+    </section>
+
+    <section className="landing-section landing-faq">
+      <h2 className="panel-header-main">FAQ</h2>
+      {FAQ.map(({ question, answer }) => (
+        // Shared name: one answer open at a time.
+        <details key={question} name="landing-faq">
+          <summary>{question}</summary>
+          <p>{answer}</p>
+        </details>
+      ))}
+    </section>
+  </div>
+);
