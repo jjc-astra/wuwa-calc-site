@@ -256,7 +256,7 @@ const GuideContent: React.FC<GuideContentProps> = ({ character, entries, guideEn
               onSlotChange={updateSlot}
               onReset={() => setPicked(null)}
             />
-            <EchoStatsPanel slot={selectedJob.team[unitIdx]} />
+            <EchoStatsPanel slot={(full.status === 'ready' ? full.team : selectedJob.team)[unitIdx]} />
             <div className="guide-column-header">
               <div className="panel-header-main">Results</div>
             </div>

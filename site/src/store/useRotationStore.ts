@@ -29,7 +29,7 @@ import type { Command, SerializedCommand, EndingRotationFlags } from '../systems
 import {
   REPEAT_FIELDS, DEFAULT_REPEAT_COUNT, makeRow, makeBlankRow, pickFields, createGroupIdRemapper,
   withRemappedGroupIds, toClipboardRow, toSavedRow, toPersistedRow, loopEndIndexOf,
-  loopTiming, endingPlacement, loopCycleBounds
+  loopTiming, endingPlacement, loopCycleBounds, firstLoopStartOf, loopSplitRowIndices, isMainDpsOutro
 } from '../logic/rotationRows';
 import type { RotationRow, RotationRowFields } from '../logic/rotationRows';
 export type { RotationRow, RotationRowFields };
@@ -173,6 +173,8 @@ interface RotationState {
   resetLoopEnd: () => void;
   // true: split here; false: suppress auto split; undefined: auto.
   setLoopSplit: (index: number, value: boolean | undefined) => void;
+  // On: the loop start becomes a one-time first loop and the next sub-loop the loop. Off: the reverse.
+  setFirstLoop: (on: boolean) => void;
   // Wraps rows [startIndex, endIndex] in a new Hold Repeat block.
   addRepeatBlock: (startIndex: number, endIndex: number) => void;
   removeRepeatBlock: (groupId: string) => void;
@@ -569,6 +571,28 @@ export const useRotationStore = create<RotationState>()(
 
         setLoopSplit: (index: number, value: boolean | undefined) => {
           get().updateRowField(index, 'loopSplit', value);
+        },
+
+        setFirstLoop: (on: boolean) => {
+          const { rows, loopStartIndex, endingRotationEnabled } = get();
+          const mainDps = useRosterStore.getState().team[0]?.character;
+          const firstIndex = firstLoopStartOf(rows, loopStartIndex);
+          const loopRow = rows[loopStartIndex];
+          const prevOverride = SetLoopStartCommand.findPrevIndex(rows);
+          if (on === (firstIndex !== -1)) return;
+          if (on) {
+            const nextLoop = loopSplitRowIndices(rows, loopStartIndex, endingRotationEnabled, mainDps)[0];
+            if (nextLoop === undefined || loopMarkerCrossesAnyRepeatBlock(rows, nextLoop, 'start')) return;
+            runCommands([cmd.editValue(loopStartIndex, 'loopSplit', loopRow.loopSplit, true), cmd.setLoopStart(nextLoop, prevOverride)]);
+            return;
+          }
+          // The loop stays on as a sub-loop, split by hand where that isn't automatic.
+          const autoSplits = loopRow?.loopSplit !== false && isMainDpsOutro(rows[loopStartIndex - 1], mainDps);
+          runCommands([
+            ...(loopRow?.unit && loopRow.loopSplit !== true && !autoSplits ? [cmd.editValue(loopStartIndex, 'loopSplit', loopRow.loopSplit, true)] : []),
+            cmd.editValue(firstIndex, 'loopSplit', true, undefined),
+            cmd.setLoopStart(firstIndex, prevOverride)
+          ]);
         },
 
         addRepeatBlock: (startIndex: number, endIndex: number) => {

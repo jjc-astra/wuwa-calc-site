@@ -10,7 +10,7 @@ import type { EffectLane, EffectSourceKind } from './effectLayout';
 import { useTimelineViewStore } from '../../store/useTimelineViewStore';
 import { TooltipManager } from '../../utils/Common';
 import { FastForwardIcon } from '../common/icons';
-import { loopEndIndexOf, rowGameEnd } from '../../logic/rotationRows';
+import { firstLoopStartOf, loopEndIndexOf, rowGameEnd } from '../../logic/rotationRows';
 import {
   buildUnitRows,
   buildFlags,
@@ -209,6 +209,9 @@ export const RotationTimeline: React.FC<RotationTimelineProps> = ({ evaluatedRow
   const loopStartRow = loopStartIndex !== null ? evaluatedRows[loopStartIndex] : null;
   const loopStartLeft = loopStartRow ? headerWidth + compressedTimeToPx(loopStartRow.gameTimeStart, compression) : null;
 
+  const firstLoopRow = loopStartIndex !== null ? evaluatedRows[firstLoopStartOf(evaluatedRows, loopStartIndex)] : undefined;
+  const firstLoopLeft = firstLoopRow ? headerWidth + compressedTimeToPx(firstLoopRow.gameTimeStart, compression) : null;
+
   // LOOP END and END ROTATION markers, derived like RotationBuilder.
   const loopEndIndex = loopEndIndexOf(evaluatedRows);
   const loopEndRow = loopEndIndex !== -1 ? evaluatedRows[loopEndIndex] : null;
@@ -256,6 +259,9 @@ export const RotationTimeline: React.FC<RotationTimelineProps> = ({ evaluatedRow
             );
           })}
 
+          {firstLoopLeft !== null && (
+            <TimelineMarkerLine lineClassName="timeline-loop-start-line" left={firstLoopLeft} {...markerSpan} />
+          )}
           {loopStartLeft !== null && (
             <TimelineMarkerLine lineClassName="timeline-loop-start-line" left={loopStartLeft} {...markerSpan} />
           )}

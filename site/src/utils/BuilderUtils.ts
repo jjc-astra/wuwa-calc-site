@@ -72,6 +72,8 @@ export const BuilderUtils = {
       if (node.shareCooldownWith) clean.shareCooldownWith = node.shareCooldownWith;
       const swapTiming = CommonUtils.parseMixed(node.swapTiming);
       if (swapTiming !== undefined) clean.swapTiming = swapTiming;
+      const outroBuffStart = CommonUtils.parseMixed(node.outroBuffStart);
+      if (outroBuffStart !== undefined && Number(outroBuffStart) !== 0) clean.outroBuffStart = outroBuffStart;
       const freezeTime = CommonUtils.parseMixed(node.freezeTime);
       if (freezeTime !== undefined) clean.freezeTime = freezeTime;
       const freezeStart = CommonUtils.parseMixed(node.freezeStart);

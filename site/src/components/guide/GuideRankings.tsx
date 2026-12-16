@@ -2,7 +2,7 @@
 import React, { useMemo, useState } from 'react';
 import { entryKey } from '../../store/useRankingsStore';
 import type { RankingEntry } from '../../store/useRankingsStore';
-import { DEFAULT_RANKING_FILTERS, SequenceRangeFilters, RotationStyleToggle, BestOnlyToggle, TagGroupToggle } from '../rankings/RankingFilterToolbar';
+import { DEFAULT_RANKING_FILTERS, SequenceRangeFilters, RotationStyleToggle, ShowToggle, TagGroupToggle } from '../rankings/RankingFilterToolbar';
 import type { RankingFilters } from '../rankings/RankingFilterToolbar';
 import { RankingRow } from '../rankings/RankingRow';
 import { RankedListStatus } from '../rankings/RankedListStatus';
@@ -25,7 +25,7 @@ interface GuideRankingsProps {
 
 export const GuideRankings: React.FC<GuideRankingsProps> = ({ unit, entries, baseline, onShowInGuide }) => {
   const [activeWindow, setActiveWindow] = useState<DpsWindowKey>('twoMin');
-  const [filters, setFilters] = useState<RankingFilters>({ ...DEFAULT_RANKING_FILTERS, bestOnly: false });
+  const [filters, setFilters] = useState<RankingFilters>({ ...DEFAULT_RANKING_FILTERS, show: 'all' });
   const [shown, setShown] = useState(PAGE_SIZE);
 
   const tags = useMemo(() => [unit], [unit]);
@@ -40,7 +40,7 @@ export const GuideRankings: React.FC<GuideRankingsProps> = ({ unit, entries, bas
       <div className="guide-rankings-filters">
         <SequenceRangeFilters filters={filters} onChange={setFilters} />
         <RotationStyleToggle filters={filters} onChange={setFilters} />
-        <BestOnlyToggle filters={filters} onChange={setFilters} />
+        <ShowToggle filters={filters} onChange={setFilters} />
         <TagGroupToggle filters={filters} onChange={setFilters} />
       </div>
       <div className="rankings-tab-panel">

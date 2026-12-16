@@ -1,9 +1,9 @@
 // Builds the exported rotation file, and the ranked results scripts/recalc-results.mjs generates from it.
-import { runSummaryCalculation } from '../workers/runFullCalculation';
-import { calculateEchoStatsForSlot, defaultSubstats, recommendedBuildFor } from '../store/useRosterStore';
+import { recommendedBuildFor } from '../store/useRosterStore';
+import { runOnDefaultBuilds } from './energyBuild';
 import type { TeamSlot } from '../types';
 import type { RotationFile, ResultsFile, RotationType, CalcInput } from '../types/results';
-import { CHARACTER_DEFAULTS, defaultEnemyStats } from '../data/db';
+import { defaultEnemyStats } from '../data/db';
 import { CommonUtils, sha256Hex } from './Common';
 import { SLOT_SET_FIELDS } from './TeamUtils';
 import { DataLoader } from './DataLoader';
@@ -40,18 +40,6 @@ export function nonDefaultSetTag(slot: TeamSlot): string {
   return SLOT_SET_FIELDS.map(field => worn[field]).filter(Boolean).map(CommonUtils.initials).join('+');
 }
 
-// Default substats and R1; everything else as submitted.
-function withDefaultBuild(team: TeamSlot[]): TeamSlot[] {
-  return team.map(slot => {
-    if (!slot.character) return slot;
-    const build = recommendedBuildFor(slot.character, slot.mode);
-    const next = { ...slot, rank: CHARACTER_DEFAULTS.rank };
-    if (build) next.echoes = defaultSubstats(slot, build);
-    next.echoStats = calculateEchoStatsForSlot(next);
-    return next;
-  });
-}
-
 /** The rotation file for a calculator rotation: its inputs, their hash, and optional credit and type. */
 export async function buildRotationFile(source: CalcInput, { author, rotationType }: ExportOptions): Promise<RotationFile> {
   const { rotation, team, settings, enemy } = source;
@@ -59,12 +47,11 @@ export async function buildRotationFile(source: CalcInput, { author, rotationTyp
   return { format: 2, hash, rotation, team, settings, enemy, ...(rotationType ? { rotationType } : {}), ...(author ? { author } : {}) };
 }
 
-/** A rotation file's ranked results: recommended substats, weapon at R1, default target. */
+/** A rotation file's ranked results: default builds with the Energy Regen it needs, weapon at R1, default target. */
 export async function buildRankedResults(file: RotationFile): Promise<ResultsFile> {
   const { rotation, settings, hash, author, rotationType } = file;
-  const team = withDefaultBuild(file.team);
   const enemy = defaultEnemyStats();
-  const results = await runSummaryCalculation({ rotation, team, settings, enemy }, undefined, true);
+  const { team, results } = await runOnDefaultBuilds({ rotation, team: file.team, settings, enemy });
   return {
     format: 2,
     hash,

@@ -240,6 +240,7 @@ export const DSL_POINTERS: Record<string, DSLPointerDef> = {
     targetVar: 'ctx.team',
     tooltip: 'All characters currently in the team roster.',
     properties: [
+      { propName: 'ElementCount()', type: 'method', isMethod: true, jsName: 'elementCount', tooltip: 'Method — returns how many characters of an element are in the team, e.g. @Team.ElementCount(Fusion).' },
       { propName: 'HasBuff()', type: 'method', isMethod: true, jsName: 'hasBuff', tooltip: 'Method — returns true if anyone on the team currently has the given buff, e.g. @Team.HasBuff(@Rebecca(Edgerunner Bonds)).' }
     ]
   },

@@ -5,6 +5,7 @@ import { CancelledError } from '../../workers/calcWorkerClient';
 import type { RotationSummary, PanelResults } from '../../types/results';
 import type { TeamSlot } from '../../types';
 import { DataLoader } from '../../utils/DataLoader';
+import { runWithRefittedEnergy } from '../../utils/energyBuild';
 import { applyBuilderOverridesFor } from '../../workers/builderOverridePayload';
 import type { RankingEntry } from '../../store/useRankingsStore';
 import type { GuideJob, GuideEntry } from './guideModel';
@@ -33,7 +34,11 @@ function track(key: string, run: Promise<RotationSummary>): Promise<void> {
 function startSummary(job: GuideJob): Promise<void> {
   const existing = inflight.get(job.key);
   if (existing) return existing;
-  return track(job.key, runSummaryCalculation({ ...job.entry.run, team: job.team }, () => !wantedKeys.has(job.key)));
+  const input = { ...job.entry.run, team: job.team };
+  const isCancelled = () => !wantedKeys.has(job.key);
+  return track(job.key, job.refit
+    ? runWithRefittedEnergy(input, job.refit, isCancelled).then(({ results }) => results)
+    : runSummaryCalculation(input, isCancelled));
 }
 
 export interface GuideSummaries {
@@ -79,7 +84,7 @@ export function useGuideSummaries(jobs: GuideJob[]): GuideSummaries {
 
 export interface GuideFullCalc {
   status: 'idle' | 'loading' | 'ready' | 'error';
-  // Last finished run, shown stale while the next runs.
+  // Last finished run and its team, shown stale while the next runs.
   results: PanelResults | null;
   evaluatedRows: any[];
   loopStartIndex: number | null;
@@ -106,22 +111,25 @@ export function useGuideFullCalc(job: GuideJob | null): GuideFullCalc {
       // Re-insert as most recently used.
       fullCache.delete(job.key);
       fullCache.set(job.key, cached);
-      setState({ status: 'ready', ...cached, team: job.team, error: null });
+      setState({ status: 'ready', ...cached, error: null });
       return;
     }
     setState(prev => ({ ...prev, status: 'loading', error: null }));
 
-    const full = runFullCalculation({ ...job.entry.run, team: job.team });
+    const fitted = job.refit
+      ? runWithRefittedEnergy({ ...job.entry.run, team: job.team }, job.refit).then(({ team }) => team)
+      : Promise.resolve(job.team);
+    const full = fitted.then(async team => ({ ...(await runFullCalculation({ ...job.entry.run, team })), team }));
 
     if (!summaryCache.has(job.key) && !inflight.has(job.key)) {
       track(job.key, full.then(({ results }) => ({ dpsStats: results.dpsStats, contribution: results.contribution })));
     }
 
     full.then(
-      ({ results, evaluatedRows, loopStartIndex }) => {
-        fullCache.set(job.key, { results, evaluatedRows, loopStartIndex });
+      ({ results, evaluatedRows, loopStartIndex, team }) => {
+        fullCache.set(job.key, { results, evaluatedRows, loopStartIndex, team });
         if (requestIdRef.current !== requestId) return;
-        setState({ status: 'ready', results, evaluatedRows, loopStartIndex, team: job.team, error: null });
+        setState({ status: 'ready', results, evaluatedRows, loopStartIndex, team, error: null });
       },
       err => {
         if (requestIdRef.current !== requestId) return;

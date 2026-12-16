@@ -5,7 +5,7 @@ import { SegmentedToggle, SegmentedMultiToggle } from '../common/SegmentedToggle
 import { ELEMENT_COLORS } from '../../utils/Common';
 import { colorForLabel } from '../results/chartPalette';
 import { ROTATION_TYPE_OPTIONS } from '../../data/rotationTypes';
-import type { RotationTypeKey } from '../../data/rotationTypes';
+import type { SavedRotationType } from '../../data/rotationTypes';
 import { ELEMENTS } from '../../data/gameVocab';
 import type { CastType, ElementName } from '../../data/gameVocab';
 
@@ -19,8 +19,8 @@ export interface RankingFilters {
   sequenceRanges: [RangeValue, RangeValue, RangeValue];
   // Per slot: signature (R1), else the unit's R0 weapon.
   signatures: [boolean, boolean, boolean];
-  rotationStyle: 'any' | RotationTypeKey;
-  bestOnly: boolean;
+  rotationStyle: 'any' | SavedRotationType;
+  show: RankingShow;
   // Shown tag groups (a rotation's group is its worst tag, or clean).
   tagGroups: RankingTagGroup[];
   // All checked = no filter. Matched against the majority element/category.
@@ -28,6 +28,8 @@ export interface RankingFilters {
   dmgCategories: RankingDmgCategory[];
 }
 
+// Best rotation: one per team and sequences. Meta team: one per Main DPS.
+export type RankingShow = 'all' | 'bestRotation' | 'metaTeam';
 export type RankingTagGroup = 'clean' | 'experimental' | 'legacy';
 
 export const DEFAULT_RANKING_FILTERS: RankingFilters = {
@@ -38,7 +40,7 @@ export const DEFAULT_RANKING_FILTERS: RankingFilters = {
   ],
   signatures: [true, true, true],
   rotationStyle: 'any',
-  bestOnly: true,
+  show: 'bestRotation',
   tagGroups: ['clean', 'experimental'],
   elements: [...RANKING_ELEMENTS],
   dmgCategories: [...RANKING_DMG_CATEGORIES]
@@ -132,14 +134,15 @@ export const RotationStyleToggle: React.FC<RankingFilterToolbarProps> = ({ filte
   />
 );
 
-export const BestOnlyToggle: React.FC<RankingFilterToolbarProps> = ({ filters, onChange }) => (
+export const ShowToggle: React.FC<RankingFilterToolbarProps> = ({ filters, onChange }) => (
   <SegmentedToggle
-    ariaLabel="Best rotation only"
-    value={filters.bestOnly ? 'best' : 'all'}
-    onChange={which => onChange({ ...filters, bestOnly: which === 'best' })}
+    ariaLabel="Rotations shown"
+    value={filters.show}
+    onChange={show => onChange({ ...filters, show })}
     options={[
       { value: 'all', label: 'All' },
-      { value: 'best', label: 'Best Only' }
+      { value: 'bestRotation', label: 'Best Rotation', tooltip: 'The best rotation for each team' },
+      { value: 'metaTeam', label: 'Meta Team', tooltip: 'The best team for each Main DPS' }
     ]}
   />
 );
@@ -165,7 +168,7 @@ export const RankingFilterToolbar: React.FC<RankingFilterToolbarProps> = ({ filt
 
       <div className="panel-header-tiny">Rotation Type</div>
       <RotationStyleToggle filters={filters} onChange={onChange} />
-      <BestOnlyToggle filters={filters} onChange={onChange} />
+      <ShowToggle filters={filters} onChange={onChange} />
       <TagGroupToggle filters={filters} onChange={onChange} />
 
       <div className="panel-header-tiny">DMG Type</div>

@@ -6,7 +6,7 @@ import type { RankingFilters } from './RankingFilterToolbar';
 import { DataLoader } from '../../utils/DataLoader';
 import { CHARACTER_DEFAULTS } from '../../data/db';
 import { r0WeaponFor } from '../../store/useRosterStore';
-import { runSummaryCalculation } from '../../workers/runFullCalculation';
+import { runOnDefaultBuilds } from '../../utils/energyBuild';
 import type { DpsWindowKey } from '../../types/results';
 
 interface Variant { promise: Promise<void>; entry?: RankingEntry; failed?: boolean }
@@ -16,11 +16,12 @@ const variantCache = new WeakMap<RankingEntry, Map<string, Variant>>();
 
 async function calculateVariant(entry: RankingEntry, r0Slots: number[]): Promise<RankingEntry> {
   const [run, submitted] = await Promise.all([DataLoader.loadRankedRun(entry), DataLoader.loadRankedResults(entry)]);
-  const team = run.team.map((slot, i) => {
+  const onR0 = run.team.map((slot, i) => {
     const weapon = slot.character && r0Slots.includes(i) ? r0WeaponFor(slot.character, slot.mode) : undefined;
     return weapon ? { ...slot, weapon, rank: CHARACTER_DEFAULTS.rank } : slot;
   });
-  const { dpsStats, contribution, issues } = await runSummaryCalculation({ ...run, team }, undefined, true);
+  // The other weapon can change the Energy Regen it needs.
+  const { team, results: { dpsStats, contribution, issues } } = await runOnDefaultBuilds({ ...run, team: onR0 });
   return { ...entry, r0Slots, dpsStats, variant: { ...submitted, team, results: { dpsStats, contribution, issues } } };
 }
 
@@ -68,7 +69,7 @@ export function useRankedList(
 
   const { listed, pinnedRuns, missingR0 } = useMemo(() => {
     const missing = new Set<string>();
-    const listed = filterRankingEntries(entries, { ...filters, bestOnly: false }, tags, activeWindow).flatMap(entry => {
+    const listed = filterRankingEntries(entries, { ...filters, show: 'all' }, tags, activeWindow).flatMap(entry => {
       const units = r0Units(entry, filters.signatures);
       const without = units.filter(({ character }) => !r0WeaponFor(character));
       without.forEach(({ character }) => missing.add(character));

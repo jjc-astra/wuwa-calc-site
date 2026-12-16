@@ -6,6 +6,7 @@ import { sha256Hex } from '../../utils/Common';
 import { idbGet, idbPut } from '../../utils/idbStore';
 import { useBuilderStore } from '../../store/useBuilderStore';
 import { trimRowsForTimeline } from '../timeline/timelineLayout';
+import type { TeamSlot } from '../../types';
 import type { PanelResults, RotationSummary } from '../../types/results';
 import type { GuideEntry, GuideJob } from './guideModel';
 
@@ -15,6 +16,8 @@ export interface CachedFullRun {
   // Trimmed to Timeline fields.
   evaluatedRows: any[];
   loopStartIndex: number;
+  // As calculated, Energy Regen refitted.
+  team: TeamSlot[];
 }
 
 // Calc code version, data file versions, and Builder edit hashes.

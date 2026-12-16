@@ -13,7 +13,8 @@ export interface RotationRowFields {
   manualOffset?: number;
   loopStartOverride?: boolean;
   loopEndOverride?: boolean;
-  // true: sub-loop starts here; false: suppress auto split; unset: auto.
+  // In the loop: true starts a sub-loop here; false suppresses the auto split; unset: auto.
+  // Before the loop: true starts a first loop that isn't repeated.
   loopSplit?: boolean;
   // Hold Repeat block boundaries share a groupId. repeatCount is on the start row.
   repeatBlockStart?: string;
@@ -137,6 +138,10 @@ export function splitLoopSegments(
   if (endRel === -1 || endRel === loopTemplate.length - 1) return { openerRows, loopTemplate, endingRows: [] };
   return { openerRows, loopTemplate: loopTemplate.slice(0, endRel + 1), endingRows: loopTemplate.slice(endRel + 1) };
 }
+
+/** Index of the row a one-time first loop starts at, between the opener and the loop, or -1. */
+export const firstLoopStartOf = (rows: any[], loopStartIndex: number): number =>
+  rows.findIndex((row, i) => i < loopStartIndex && !!row?.unit && row.loopSplit === true);
 
 /** A run row that is the main DPS's normal Outro (spends Concerto; Unison Outros don't). */
 export const isMainDpsOutro = (row: any, mainDps: string | undefined): boolean =>

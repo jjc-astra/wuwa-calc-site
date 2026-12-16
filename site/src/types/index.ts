@@ -44,6 +44,8 @@ export interface CharacterData extends BaseStats {
 export interface WeaponData {
   weaponType: WeaponType;
   rarity: number;
+  // 'concerto': the 4 stars that restore Concerto Energy; other 4 stars have none.
+  tier?: 'limited' | 'standard' | 'concerto';
   baseAtk: number;
   subStatType?: string;
   subStatValue?: string;
@@ -108,6 +110,8 @@ export interface Effect {
   stackBehavior?: 'resettable' | 'separate';
   expireBehavior?: 'clear' | 'drop_one' | 'drop_half' | 'keep';
   removeOnSwap?: boolean;
+  // Outro buffs: held until the incoming Intro's `outroBuffStart`.
+  startsOnIntro?: boolean;
   applyTo?: string | string[];
   action?: 'add' | 'set' | 'copy' | 'consume' | 'detonate' | 'remove' | 'delete' | 'pause' | 'resume' | 'extend';
   provider?: string;
@@ -185,6 +189,8 @@ export interface MechanicNode {
   // Another move whose cooldown starts with this one. Kept symmetric by CooldownPanel.
   shareCooldownWith?: string;
   swapTiming?: Frames | string;
+  // Intros: frame the outgoing unit's startsOnIntro buffs begin (default 0).
+  outroBuffStart?: Frames | string;
   // Pauses buffs and cooldowns while the move plays.
   freezeTime?: Frames | string;
   // Frames into the move the freeze begins (default 0).

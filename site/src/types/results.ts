@@ -91,6 +91,8 @@ export interface EnergyRequirement {
   // Gear ER % (before buffs). null: unreachable at any ER.
   required: number | null;
   current: number;
+  // Lowest ER with buffs, over the unit's Energy gains.
+  buffed: number;
   // `segment`: Opener, Loop N or Ending.
   bottleneck: { action: string; time: number; segment: string } | null;
 }
@@ -98,18 +100,18 @@ export interface EnergyRequirement {
 // What Results panels read; the chart series is optional.
 export type PanelResults = Omit<RotationResults, 'dmgOverTimeSeries'> & Partial<Pick<RotationResults, 'dmgOverTimeSeries'>>;
 
-// DPS + contribution only.
 // A run's errors and its non-cooldown warnings.
 export interface RotationIssues {
   errors: string[];
   warnings: string[];
 }
 
-export type RotationSummary = Pick<RotationResults, 'dpsStats' | 'contribution'> & { issues?: RotationIssues };
+// DPS, contribution and required Energy Regen only.
+export type RotationSummary = Pick<RotationResults, 'dpsStats' | 'contribution' | 'energyRequirements'> & { issues?: RotationIssues };
 
 // --- Saved rotation / results files (data repo: character_results/) ---
 
-export type RotationType = 'linear' | 'quickswap' | null;
+export type RotationType = 'linear' | 'optimized' | 'quickswap' | null;
 
 export interface RotationSettings {
   startEnergy?: boolean;

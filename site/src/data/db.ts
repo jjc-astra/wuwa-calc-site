@@ -61,7 +61,7 @@ export const SET_LAYOUTS = ['4 3 3 1 1', '4 4 1 1 1', '4 1 1 1 1'];
 export const MAIN_STAT_VALUES: Record<number, Record<string, number>> = {
   4: { 'CR Rate': 22.0, 'CR DMG': 44.0, 'ATK %': 33.0, 'HP %': 33.0, 'DEF %': 41.8, 'Healing Bonus': 26.4 },
   3: { 'Fusion DMG': 30.0, 'Electro DMG': 30.0, 'Aero DMG': 30.0, 'Spectro DMG': 30.0, 'Havoc DMG': 30.0, 'Glacio DMG': 30.0, 'ATK %': 30.0, 'HP %': 30.0, 'DEF %': 38.0, 'ER %': 32.0 },
-  1: { 'ATK %': 18.0, 'HP %': 22.8, 'DEF %': 22.8 }
+  1: { 'ATK %': 18.0, 'HP %': 22.8, 'DEF %': 18.0 }
 };
 
 export const SECONDARY_MAIN_STATS: Record<number, { stat: string; value: number }> = {
@@ -147,6 +147,8 @@ export const SIM_CONSTANTS = {
   // Weapon ranks run R1..R5.
   MAX_RANK: 5,
   LEVEL_CAP: 90,
+  // Share of a move's Energy that reaches the caster's teammates.
+  TEAMMATE_ENERGY_SHARE: 0.5,
   // Tune Break/Rupture dmg = hitMults% * this base (calcTuneDmg). Also read by formatDamageBreakdown.
   TUNE_BASE_DMG: 10027,
   // Negative-status damage = (getNegativeStatusMult(status, stacks) / this) * ENEMY_DEFAULTS.statusBaseDmg.

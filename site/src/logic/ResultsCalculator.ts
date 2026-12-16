@@ -5,7 +5,7 @@ import { resourceCap } from './resources';
 import { CHARACTER_DEFAULTS, STAT_DB, STAT_NAME_MAP } from '../data/db';
 import { PRIMARY_DMG_TYPES } from '../data/gameVocab';
 import { DPS_WINDOWS, ENDING_SERIES } from '../data/dpsWindows';
-import { toRunInput, splitLoopSegments, loopTiming, repeatLoop, rowGameEnd, loopCycleBounds, endingPlacement, TWO_MIN } from './rotationRows';
+import { toRunInput, splitLoopSegments, firstLoopStartOf, loopTiming, repeatLoop, rowGameEnd, loopCycleBounds, endingPlacement, TWO_MIN } from './rotationRows';
 import { teamCharacters } from '../utils/TeamUtils';
 import type { HitConfig, TeamSlot, DamageInstanceResult, EnemyStats, RunOptions } from '../types';
 import { type Frames, toFrames, roundFrames, framesToSeconds } from '../utils/Frames';
@@ -63,18 +63,21 @@ function buildExtendedTimeline(
   endingRotationEnabled: boolean,
   endRotationStartsEarlier: boolean = false,
   shared?: SharedExtendedRun
-): { openerEndTime: Frames; loop: SimRun; twoMin: SimRun } {
+): { openerEndTime: Frames; loopStartTime: Frames; loop: SimRun; twoMin: SimRun } {
   const contentRows = rows.filter(r => r && r.unit);
   const { openerRows, loopTemplate, endingRows } = splitLoopSegments(contentRows, loopStartIndex, endingRotationEnabled);
 
   const { openerEnd, loopDuration } = loopTiming(openerRows, loopTemplate);
-  const openerEndTime = toFrames(openerEnd);
+  const loopStartTime = toFrames(openerEnd);
+  // A one-time first loop ends the opener early.
+  const firstLoopStart = firstLoopStartOf(contentRows, openerRows.length);
+  const openerEndTime = firstLoopStart === -1 ? loopStartTime : toFrames(rowGameEnd(contentRows[firstLoopStart - 1]));
 
   const runSimple = (contentToRun: any[]) =>
     TimelineEngine.recalculateState(toRunInput(contentToRun), team, { ...options, mode: 'full' }, enemyConfig);
   const single = (evaluatedRows: any[]) => {
     const run = { evaluatedRows, loopEnds: null, cycleEnds: null, cyclesPerLoop: 1 };
-    return { openerEndTime, loop: run, twoMin: run };
+    return { openerEndTime, loopStartTime, loop: run, twoMin: run };
   };
 
   if (loopTemplate.length === 0) return single(runSimple(openerRows));
@@ -101,8 +104,8 @@ function buildExtendedTimeline(
   };
 
   if (endingRows.length === 0) {
-    const run = simulate(Math.max(AVG_LOOP_REPS, Math.ceil((TWO_MIN - openerEndTime) / loopDuration)), []);
-    return { openerEndTime, loop: run, twoMin: run };
+    const run = simulate(Math.max(AVG_LOOP_REPS, Math.ceil((TWO_MIN - loopStartTime) / loopDuration)), []);
+    return { openerEndTime, loopStartTime, loop: run, twoMin: run };
   }
 
   const { reps, partialRows } = endingPlacement(openerRows, loopTemplate, team[0]?.character, endRotationStartsEarlier);
@@ -110,7 +113,7 @@ function buildExtendedTimeline(
   const twoMinRows = twoMin.evaluatedRows.filter(r => r && r.unit);
   twoMin.endingStart = toFrames(rowGameEnd(twoMinRows[twoMinRows.length - endingRows.length - 1]));
   const loop = reps >= AVG_LOOP_REPS ? twoMin : simulate(AVG_LOOP_REPS, []);
-  return { openerEndTime, loop, twoMin };
+  return { openerEndTime, loopStartTime, loop, twoMin };
 }
 
 // Prices hits in order against the enemy's running HP.
@@ -223,6 +226,9 @@ function primaryDmgType(dmgTypes: string[]): string {
   return 'Other';
 }
 
+// When the opener ends and the loop starts; they differ by a one-time first loop.
+interface Phases { openerEndTime: Frames; loopStartTime: Frames }
+
 // DPS window: hits in (start, end] over `length`.
 interface WindowSpan { start: number; end: Frames; length: Frames }
 
@@ -232,16 +238,18 @@ type LoopEnds = Frames[] | null;
 // Sub-loops averaged by Avg Loop.
 const avgLoopUnits = (run: SimRun): number => AVG_LOOP_REPS * run.cyclesPerLoop;
 
-function windowSpan(key: DpsWindowKey, openerEndTime: Frames, { loopEnds, cycleEnds }: SimRun): WindowSpan | null {
+function windowSpan(key: DpsWindowKey, { openerEndTime, loopStartTime }: Phases, { loopEnds, cycleEnds }: SimRun): WindowSpan | null {
   switch (key) {
     case 'opener':
       return { start: -Infinity, end: openerEndTime, length: openerEndTime };
     case 'firstLoop':
-      return cycleEnds === null ? null : { start: openerEndTime, end: cycleEnds[0], length: toFrames(cycleEnds[0] - openerEndTime) };
+      // The one-time first loop if there is one, else the loop's first pass.
+      if (openerEndTime < loopStartTime) return { start: openerEndTime, end: loopStartTime, length: toFrames(loopStartTime - openerEndTime) };
+      return cycleEnds === null ? null : { start: loopStartTime, end: cycleEnds[0], length: toFrames(cycleEnds[0] - loopStartTime) };
     case 'avgLoop':
       return loopEnds === null
         ? null
-        : { start: openerEndTime, end: loopEnds[AVG_LOOP_REPS - 1], length: toFrames(loopEnds[AVG_LOOP_REPS - 1] - openerEndTime) };
+        : { start: loopStartTime, end: loopEnds[AVG_LOOP_REPS - 1], length: toFrames(loopEnds[AVG_LOOP_REPS - 1] - loopStartTime) };
     case 'twoMin':
       return { start: -Infinity, end: TWO_MIN, length: TWO_MIN };
   }
@@ -251,7 +259,7 @@ function buildDpsStats(sim: Simulated): DpsStats {
   const stats: Record<string, number | null> = {};
   for (const window of DPS_WINDOWS) {
     const run = runFor(sim, window.key);
-    const span = windowSpan(window.key, sim.openerEndTime, run);
+    const span = windowSpan(window.key, sim, run);
     stats[window.dpsField] = span && span.length > 0 ? sumTotal(windowedHits(run.hits, span.start, span.end)) / framesToSeconds(span.length) : null;
   }
   return stats as unknown as DpsStats;
@@ -291,11 +299,11 @@ const SERIES_LABELS: Record<DpsWindowKey, string> = {
 };
 
 // Folds Avg Loop's sub-loops into one loop, averaging damage and timing per move.
-function buildAvgLoopDmgOverTime(hits: RotationHit[], openerEndTime: Frames, periodEnds: Frames[], bossMaxHp: number): DmgOverTimeSeries {
+function buildAvgLoopDmgOverTime(hits: RotationHit[], loopStartTime: Frames, periodEnds: Frames[], bossMaxHp: number): DmgOverTimeSeries {
   const periods = periodEnds.length;
-  const windowHits = windowedHits(hits, openerEndTime, periodEnds[periods - 1]);
+  const windowHits = windowedHits(hits, loopStartTime, periodEnds[periods - 1]);
   // Periods can differ in length.
-  const repStarts = [openerEndTime, ...periodEnds.slice(0, periods - 1)];
+  const repStarts = [loopStartTime, ...periodEnds.slice(0, periods - 1)];
   const repIndexOf = (h: RotationHit) => {
     const idx = periodEnds.findIndex(end => h.gameTime <= end);
     return idx === -1 ? periods - 1 : Math.min(periods - 1, idx);
@@ -337,36 +345,36 @@ function buildAvgLoopDmgOverTime(hits: RotationHit[], openerEndTime: Frames, per
   }
   folded.sort((a, b) => a.t - b.t);
 
-  const windowEnd = toFrames((periodEnds[periods - 1] - openerEndTime) / periods);
+  const windowEnd = toFrames((periodEnds[periods - 1] - loopStartTime) / periods);
   return buildDmgOverTimeForWindow(folded, bossMaxHp, SERIES_LABELS.avgLoop, windowEnd);
 }
 
 // The Ending window on the game clock: the Ending Rotation through its last row or hit, else the sub-loop crossing 2 minutes.
-function endingSpan({ hits, evaluatedRows, endingStart, cycleEnds }: HitRun, openerEndTime: Frames): { start: Frames; end: Frames } | null {
+function endingSpan({ hits, evaluatedRows, endingStart, cycleEnds }: HitRun, loopStartTime: Frames): { start: Frames; end: Frames } | null {
   if (endingStart !== undefined) {
     const lastRowEnd = rowGameEnd(evaluatedRows.filter(r => r && r.unit).at(-1));
     return { start: endingStart, end: toFrames(Math.max(lastRowEnd, hits.at(-1)?.gameTime ?? 0)) };
   }
   const crossing = cycleEnds?.findIndex(e => e >= TWO_MIN) ?? -1;
   if (crossing === -1) return null;
-  return { start: crossing > 0 ? cycleEnds![crossing - 1] : openerEndTime, end: cycleEnds![crossing] };
+  return { start: crossing > 0 ? cycleEnds![crossing - 1] : loopStartTime, end: cycleEnds![crossing] };
 }
 
 function buildAllDmgOverTime(sim: Simulated, bossMaxHp: number): DmgOverTimeSet {
-  const { openerEndTime } = sim;
+  const { loopStartTime } = sim;
   const series = {} as DmgOverTimeSet;
   for (const { key } of DPS_WINDOWS) {
     const run = runFor(sim, key);
     const { hits } = run;
-    const span = windowSpan(key, openerEndTime, run);
+    const span = windowSpan(key, sim, run);
     if (!span) {
       series[key] = buildDmgOverTimeForWindow([], bossMaxHp, SERIES_LABELS[key], toFrames(0));
     } else if (key === 'avgLoop') {
-      series[key] = buildAvgLoopDmgOverTime(hits, openerEndTime, run.cycleEnds!.slice(0, avgLoopUnits(run)), bossMaxHp);
+      series[key] = buildAvgLoopDmgOverTime(hits, loopStartTime, run.cycleEnds!.slice(0, avgLoopUnits(run)), bossMaxHp);
     } else {
       // Loop windows start at 0; others use the rotation clock.
       const points = windowedHits(hits, span.start, span.end).map(h => ({
-        t: key === 'firstLoop' ? toFrames(h.gameTime - openerEndTime) : h.gameTime,
+        t: key === 'firstLoop' ? toFrames(h.gameTime - span.start) : h.gameTime,
         total: h.total,
         label: hitLabel(h),
         move: hitMove(h)
@@ -374,7 +382,7 @@ function buildAllDmgOverTime(sim: Simulated, bossMaxHp: number): DmgOverTimeSet 
       series[key] = buildDmgOverTimeForWindow(points, bossMaxHp, SERIES_LABELS[key], span.length);
     }
   }
-  const ending = endingSpan(sim.twoMin, openerEndTime);
+  const ending = endingSpan(sim.twoMin, loopStartTime);
   if (ending) {
     const points = windowedHits(sim.twoMin.hits, ending.start, ending.end).map(h => ({ t: h.gameTime, total: h.total, label: hitLabel(h), move: hitMove(h) }));
     series.ending = buildDmgOverTimeForWindow(points, bossMaxHp, ENDING_SERIES.label, ending.end, ending.start);
@@ -426,7 +434,7 @@ function buildAllContribution(sim: Simulated): Record<DpsWindowKey, Contribution
   for (const { key } of DPS_WINDOWS) {
     const run = runFor(sim, key);
     const { hits, evaluatedRows: rows } = run;
-    const span = windowSpan(key, sim.openerEndTime, run);
+    const span = windowSpan(key, sim, run);
     const divisor = key === 'avgLoop' ? avgLoopUnits(run) : 1;
     contribution[key] = {
       ...buildContributionForWindow(span ? windowedHits(hits, span.start, span.end) : [], sim.teamNames, divisor),
@@ -442,19 +450,19 @@ interface WeightedHit { hit: RotationHit; weight: number }
 const weightedTotal = (sample: WeightedHit[]): number => sample.reduce((sum, s) => sum + s.hit.total * s.weight, 0);
 
 // Substat-worth sample for the 2-min window: opener, first loop weighted to all whole loops, cut-off loop.
-function substatWorthSample(hits: RotationHit[], openerEndTime: Frames, loopEnds: LoopEnds): WeightedHit[] {
+function substatWorthSample(hits: RotationHit[], loopStartTime: Frames, loopEnds: LoopEnds): WeightedHit[] {
   const asIs = (start: number, end: Frames) => windowedHits(hits, start, end).map(hit => ({ hit, weight: 1 }));
-  if (!loopEnds || openerEndTime >= TWO_MIN) return asIs(-Infinity, TWO_MIN);
+  if (!loopEnds || loopStartTime >= TWO_MIN) return asIs(-Infinity, TWO_MIN);
   const wholeLoopsEnd = loopEnds.filter(end => end <= TWO_MIN).pop();
   if (wholeLoopsEnd === undefined) return asIs(-Infinity, TWO_MIN);
 
-  const firstLoop = windowedHits(hits, openerEndTime, loopEnds[0]);
-  const wholeLoops = windowedHits(hits, openerEndTime, wholeLoopsEnd);
+  const firstLoop = windowedHits(hits, loopStartTime, loopEnds[0]);
+  const wholeLoops = windowedHits(hits, loopStartTime, wholeLoopsEnd);
   const byUnit = (list: RotationHit[]) => groupSum(list, h => h.provider);
   const firstDmg = byUnit(firstLoop);
   const wholeDmg = byUnit(wholeLoops);
   return [
-    ...asIs(-Infinity, openerEndTime),
+    ...asIs(-Infinity, loopStartTime),
     ...firstLoop.map(hit => ({ hit, weight: firstDmg[hit.provider] > 0 ? wholeDmg[hit.provider] / firstDmg[hit.provider] : 1 })),
     // No first-loop damage: later hits unweighted.
     ...wholeLoops.filter(h => h.gameTime > loopEnds[0] && !(firstDmg[h.provider] > 0)).map(hit => ({ hit, weight: 1 })),
@@ -542,29 +550,33 @@ type ResultsArgs = [
 interface HitRun extends SimRun { hits: RotationHit[] }
 
 // Priced buildExtendedTimeline runs.
-interface Simulated { openerEndTime: Frames; loop: HitRun; twoMin: HitRun; teamNames: string[] }
+interface Simulated extends Phases { loop: HitRun; twoMin: HitRun; teamNames: string[] }
 
 const runFor = (sim: Simulated, key: DpsWindowKey): HitRun => (key === 'twoMin' ? sim.twoMin : sim.loop);
 
 function simulateHits(...[rows, team, options, enemyConfig, loopStartIndex, endingRotationEnabled = false, endRotationStartsEarlier = false, shared]: ResultsArgs): Simulated {
-  const { openerEndTime, loop, twoMin } = buildExtendedTimeline(rows, team, options, enemyConfig, loopStartIndex, endingRotationEnabled, endRotationStartsEarlier, shared);
+  const { openerEndTime, loopStartTime, loop, twoMin } = buildExtendedTimeline(rows, team, options, enemyConfig, loopStartIndex, endingRotationEnabled, endRotationStartsEarlier, shared);
   const priced = (run: SimRun): HitRun => ({ ...run, hits: buildHitList(run.evaluatedRows, team, enemyConfig) });
   const loopRun = priced(loop);
-  return { openerEndTime, loop: loopRun, twoMin: twoMin === loop ? loopRun : priced(twoMin), teamNames: teamCharacters(team) };
+  return { openerEndTime, loopStartTime, loop: loopRun, twoMin: twoMin === loop ? loopRun : priced(twoMin), teamNames: teamCharacters(team) };
 }
 
-// DPS and contribution only.
+const energyRequirementsOf = (sim: Simulated, team: TeamSlot[], options: RunOptions) =>
+  buildEnergyRequirements(sim.twoMin.evaluatedRows, team, !!options.startEnergy, sim, sim.twoMin.cycleEnds);
+
+// DPS, contribution and required Energy Regen only.
 export function buildRotationSummary(...args: ResultsArgs): RotationSummary {
   const sim = simulateHits(...args);
-  return { dpsStats: buildDpsStats(sim), contribution: buildAllContribution(sim) };
+  return { dpsStats: buildDpsStats(sim), contribution: buildAllContribution(sim), energyRequirements: energyRequirementsOf(sim, args[1], args[2]) };
 }
 
 // Required Energy Regen per unit: solves each window between spends for gear ER; the max wins.
 function buildEnergyRequirements(
-  rows: any[], team: TeamSlot[], startEnergy: boolean, openerEndTime: Frames, loopEnds: LoopEnds
+  rows: any[], team: TeamSlot[], startEnergy: boolean, { openerEndTime, loopStartTime }: Phases, loopEnds: LoopEnds
 ): Record<string, EnergyRequirement> {
   const segmentOf = (t: number): string => {
     if (!loopEnds || t < openerEndTime) return loopEnds ? 'Opener' : 'Rotation';
+    if (t < loopStartTime) return 'First Loop';
     const loop = loopEnds.findIndex(end => t < end);
     return loop === -1 ? 'Ending' : `Loop ${loop + 1}`;
   };
@@ -580,6 +592,7 @@ function buildEnergyRequirements(
     let have = startEnergy ? resourceCap(unit, 'energy') : 0;
     let worst: { need: number; row: any } | null = null;
     let spent = false;
+    let buffed = Infinity;
 
     rows.forEach(row => {
       (row?.energyLog || []).forEach((entry: any) => {
@@ -592,6 +605,7 @@ function buildEnergyRequirements(
         if (entry.gain > 0) {
           base += entry.gain;
           buffWeighted += entry.gain * (entry.erPct - current);
+          buffed = Math.min(buffed, entry.erPct);
           return;
         }
         if (!(entry.spend > 0)) return;
@@ -608,6 +622,7 @@ function buildEnergyRequirements(
     out[unit] = {
       required: Number.isFinite(need) ? Math.max(100, need) : null,
       current,
+      buffed: Number.isFinite(buffed) ? buffed : current,
       bottleneck: {
         action: row.moveName || row.action || '',
         time: framesToSeconds(toFrames(row.gameTimeStart || 0)),
@@ -622,13 +637,13 @@ function buildEnergyRequirements(
 export function buildRotationResults(args: Readonly<ResultsArgs>, { withSubstatWorth = true }: { withSubstatWorth?: boolean } = {}): RotationResults {
   const sim = simulateHits(...args);
   const [, team, options, enemyConfig] = args;
-  const { hits, evaluatedRows, loopEnds } = sim.twoMin;
+  const { hits, loopEnds } = sim.twoMin;
 
   return {
     dpsStats: buildDpsStats(sim),
     dmgOverTimeSeries: buildAllDmgOverTime(sim, enemyConfig.hp),
     contribution: buildAllContribution(sim),
-    substatWorth: withSubstatWorth ? buildSubstatWorth(substatWorthSample(hits, sim.openerEndTime, loopEnds), team) : null,
-    energyRequirements: buildEnergyRequirements(evaluatedRows, team, !!options.startEnergy, sim.openerEndTime, sim.twoMin.cycleEnds)
+    substatWorth: withSubstatWorth ? buildSubstatWorth(substatWorthSample(hits, sim.loopStartTime, loopEnds), team) : null,
+    energyRequirements: energyRequirementsOf(sim, team, options)
   };
 }

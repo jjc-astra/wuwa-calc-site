@@ -16,7 +16,7 @@ import { ContextManager } from './ContextManager';
 import { markBuffsChanged } from './CombatCalculator';
 import { EventManager, ALWAYS_SOURCE, ALWAYS_CHECK } from './EventManager';
 import { calculateEchoStatsForSlot } from '../store/useRosterStore';
-import { CHARACTER_DEFAULTS, ENEMY_DEFAULTS, GAME_DEFAULTS, MECHANICS_NOTATION } from '../data/db';
+import { CHARACTER_DEFAULTS, ENEMY_DEFAULTS, GAME_DEFAULTS, MECHANICS_NOTATION, SIM_CONSTANTS } from '../data/db';
 import type { Effect, MechanicNode, HoldConfig, MoveOrigin, EnemyStats, InputBinding, RunOptions } from '../types';
 import { bindingKey, bindingsOf, continuesHold, isMashable, resolveRowBinding } from './inputBindings';
 import { sortedStanceChanges } from '../utils/Stance';
@@ -108,6 +108,8 @@ export const timelineCooldownInfo = (key: string, unit: string, name: string) =>
 // Number of hits that land: cast cut-off, or a proc's allowedHits.
 const hitLimit = (hit: QueuedHit): number =>
   hit.isProc ? hit.originMoveData.allowedHits ?? Infinity : hit.originRow.allowedHits;
+
+const isNextTarget = (target: unknown): boolean => target === '@Next' || target === 'Next';
 
 // Swap or Swap + Cancel (SwapCancel_<n>).
 const isSwapTiming = (timing: unknown): boolean => timing === 'Swap' || String(timing ?? '').startsWith('SwapCancel_');
@@ -743,22 +745,19 @@ export class TimelineEngineClass {
     currentData.activeBuffs = structuredClone(prevData.activeBuffs || {});
 
     // Drop the outgoing unit's removeOnSwap buffs (OnBuffRemove fires later).
-    if (prevData.unit && currentData.unit && currentData.unit !== prevData.unit) {
-      const swappedOutPrefix = `${prevData.unit}_`;
-      for (const key in currentData.activeBuffs) {
-        const buff = currentData.activeBuffs[key];
-        if (buff?.removeOnSwap && key.startsWith(swappedOutPrefix)) {
-          (currentData._swapRemovedBuffs ??= []).push(buff);
-          delete currentData.activeBuffs[key];
-          markBuffsChanged(currentData);
-        }
-      }
-    }
+    if (prevData._outroRemovedBuffs) currentData._swapRemovedBuffs = [...prevData._outroRemovedBuffs];
+    if (prevData.unit && currentData.unit && currentData.unit !== prevData.unit) this._dropUntilSwapBuffs(currentData, prevData.unit, '_swapRemovedBuffs');
 
+    currentData.heldBuffs = structuredClone(prevData.heldBuffs || []);
     if (prevData.pendingNextBuffs && prevData.pendingNextBuffs.length > 0 && currentData.unit) {
       const activeTeam = teamCharacters(team);
-      prevData.pendingNextBuffs.forEach((eff: any) => {
-        const nextEff = { ...eff, target: currentData.unit, appliesTo: '@Next' };
+      const buffStart = this._outroBuffStart(currentData, currentData, team);
+      prevData.pendingNextBuffs.forEach(({ startsOnIntro, ...eff }: any) => {
+        const nextEff = isNextTarget(eff.target) ? { ...eff, target: currentData.unit, appliesTo: '@Next' } : eff;
+        if (startsOnIntro && buffStart > 0) {
+          currentData.heldBuffs.push({ effect: nextEff, unit: eff.provider || prevData.unit, startsIn: framesToSeconds(buffStart) });
+          return;
+        }
         this._processEffect(nextEff, currentData, eff.provider || prevData.unit, activeTeam, [], currentData.arrayIndex, team);
       });
     }
@@ -1472,6 +1471,25 @@ export class TimelineEngineClass {
     };
   }
 
+  // Frame `introRow`'s move lets startsOnIntro buffs begin; 0 when it isn't an Intro.
+  _outroBuffStart(introRow: any, currentData: any, team: any[]): Frames {
+    const intro = introRow?.action ? this._getModifiedMoveData(introRow.action) : null;
+    if (!intro?.castTypes?.includes('Intro')) return toFrames(0);
+    return this._resolveFrames(intro.outroBuffStart, currentData, introRow.unit, team, toFrames(0));
+  }
+
+  // Held Outro buffs whose start has come; time past it is already spent.
+  _startHeldBuffs(currentData: any, seconds: number, activeTeam: string[], activeRows: any[], team: any[]): void {
+    if (!currentData.heldBuffs?.length) return;
+    currentData.heldBuffs.forEach((held: any) => { held.startsIn -= seconds; });
+    const due = currentData.heldBuffs.filter((held: any) => held.startsIn <= 0.001);
+    currentData.heldBuffs = currentData.heldBuffs.filter((held: any) => held.startsIn > 0.001);
+    due.forEach(({ effect, unit, startsIn }: any) => {
+      if (effect.duration !== undefined) effect.duration = Number(effect.duration) + Math.min(0, startsIn);
+      this._processEffect(effect, currentData, unit, activeTeam, activeRows, currentData.arrayIndex, team);
+    });
+  }
+
   _processGameTimeDecay(currentData: any, gameTimePassed: Frames, activeTeam: string[], activeRows: any[], team: any[]): void {
     // Cooldowns and buff lifetimes are in seconds.
     const decaySeconds = framesToSeconds(gameTimePassed);
@@ -1527,6 +1545,8 @@ export class TimelineEngineClass {
         markBuffsChanged(currentData);
       }
     }
+
+    this._startHeldBuffs(currentData, decaySeconds, activeTeam, activeRows, team);
 
     for (const key in currentData.timeScales) {
       if (currentData.timeScales[key].duration !== undefined) {
@@ -1693,12 +1713,14 @@ export class TimelineEngineClass {
   }
 
   // Logs Energy gains/spends per row for the required-ER analysis.
-  _gainEnergy(currentData: any, unit: string, base: number, team: any[], scaled: boolean): void {
-    if (!scaled) {
-      (currentData.energyLog ??= []).push({ unit, flatGain: base });
-      addResource(currentData, 'energy', unit, base, resourceCap(unit, 'energy'));
+  // Move Energy reaches its caster in full, even off field, and teammates in part.
+  _gainEnergy(currentData: any, unit: string, amount: number, team: any[], moveCaster?: string): void {
+    if (!moveCaster) {
+      (currentData.energyLog ??= []).push({ unit, flatGain: amount });
+      addResource(currentData, 'energy', unit, amount, resourceCap(unit, 'energy'));
       return;
     }
+    const base = unit === moveCaster ? amount : amount * SIM_CONSTANTS.TEAMMATE_ENERGY_SHARE;
     const erPct = energyRegenPct(currentData, unit, team);
     (currentData.energyLog ??= []).push({ unit, gain: base, erPct });
     addResource(currentData, 'energy', unit, base * (erPct / 100), resourceCap(unit, 'energy'));
@@ -1710,10 +1732,10 @@ export class TimelineEngineClass {
     addResource(currentData, key, unit, value, resourceCap(unit, key));
   }
 
-  // Resource change for one unit. `scaled`: a move's own resources (rates apply); effects are flat.
-  _applyUnitResource(currentData: any, key: string, unit: string, amount: number, team: any[], scaled: boolean, moveTags?: Set<string>): void {
-    if (key !== 'energy') return this._changeResource(currentData, key, unit, amount, team, scaled, moveTags);
-    if (amount > 0) return this._gainEnergy(currentData, unit, amount, team, scaled);
+  // Resource change for one unit. `moveCaster`: set for a move's own resources (rates apply); effects are flat.
+  _applyUnitResource(currentData: any, key: string, unit: string, amount: number, team: any[], moveCaster?: string, moveTags?: Set<string>): void {
+    if (key !== 'energy') return this._changeResource(currentData, key, unit, amount, team, !!moveCaster, moveTags);
+    if (amount > 0) return this._gainEnergy(currentData, unit, amount, team, moveCaster);
     if (amount < 0) (currentData.energyLog ??= []).push({ unit, spend: -amount });
     addResource(currentData, key, unit, amount, resourceCap(unit, key));
   }
@@ -1724,7 +1746,7 @@ export class TimelineEngineClass {
       if (!amount) continue;
       // Move Energy goes to the whole team; spends are the caster's.
       const units = key === 'energy' && amount > 0 ? activeTeam : [currentData.unit];
-      units.forEach(unit => this._applyUnitResource(currentData, key, unit, amount, team, true, moveTags));
+      units.forEach(unit => this._applyUnitResource(currentData, key, unit, amount, team, currentData.unit, moveTags));
     }
   }
 
@@ -1734,6 +1756,16 @@ export class TimelineEngineClass {
     if (moveData.shareCooldownWith && moveData.shareCooldownWith !== moveData.name) {
       const partner = DataLoader.mechanicsDB[MechanicKey.build(unitName, moveData.shareCooldownWith)];
       if (partner) this._startCooldownRaw(currentData, unitName, partner);
+    }
+  }
+
+  _dropUntilSwapBuffs(currentData: any, unit: string, into: string): void {
+    for (const key in currentData.activeBuffs) {
+      const buff = currentData.activeBuffs[key];
+      if (!buff?.removeOnSwap || !key.startsWith(`${unit}_`)) continue;
+      (currentData[into] ??= []).push(buff);
+      delete currentData.activeBuffs[key];
+      markBuffsChanged(currentData);
     }
   }
 
@@ -1805,6 +1837,7 @@ export class TimelineEngineClass {
     }
 
     this._executeEffectsStream(instantEffects, currentData, activeTeam, activeRows, currentData.timeStart, unitName, team);
+    if (moveData.castTypes?.includes('Outro')) this._dropUntilSwapBuffs(currentData, unitName, '_outroRemovedBuffs');
     this.damageQueue.sort((a, b) => a.executeAt - b.executeAt);
 
     // Hold trackers are cleared by the Release's own effects, not here.
@@ -1995,7 +2028,8 @@ export class TimelineEngineClass {
     if (!resolvedEffect.source) resolvedEffect.source = namesUnit ? originalProvider : currentData.moveName;
     if (!namesUnit || originalProvider === resolvedEffect.source) resolvedEffect.provider = unitName;
 
-    if (resolvedEffect.target === '@Next' || resolvedEffect.target === 'Next') {
+    const heldForIntro = resolvedEffect.startsOnIntro && this._outroBuffStart(currentData.nextRow, currentData, team) > 0;
+    if (heldForIntro || isNextTarget(resolvedEffect.target)) {
       if (!currentData.pendingNextBuffs) currentData.pendingNextBuffs = [];
       currentData.pendingNextBuffs.push(resolvedEffect);
       return;
@@ -2023,9 +2057,10 @@ export class TimelineEngineClass {
     if (!resKey) return;
     // Only hit resources (rateScaled) use regen/buildup rates.
     const scaled = resolvedEffect.rateScaled === true;
+    const provider = resolvedEffect.provider || currentData.unit;
     // Enemy pool, at the causing unit's rate.
-    if (isEnemyResource(resKey)) return this._changeResource(currentData, resKey, resolvedEffect.provider || currentData.unit, amt, team, scaled, resolvedEffect.moveTags);
-    targetUnits.forEach(tName => this._applyUnitResource(currentData, resKey, tName, amt, team, scaled, resolvedEffect.moveTags));
+    if (isEnemyResource(resKey)) return this._changeResource(currentData, resKey, provider, amt, team, scaled, resolvedEffect.moveTags);
+    targetUnits.forEach(tName => this._applyUnitResource(currentData, resKey, tName, amt, team, scaled ? provider : undefined, resolvedEffect.moveTags));
   }
 
   _handleBuffActionEffect(effect: Effect, currentData: any, targetUnits: string[], activeTeam: string[], activeRows: any[], team: any[]): void {

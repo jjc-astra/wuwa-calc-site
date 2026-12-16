@@ -152,10 +152,11 @@ export const applyToOf = (buff: Effect): string[] => (Array.isArray(buff.applyTo
 export const appliesToMove = (buff: Effect, moveTags: Set<string>): boolean =>
   applyToOf(buff).some(tag => moveTags.has(String(tag).toLowerCase().trim()));
 
-const hitModifierSet = (hitModifiers: string[]): Set<string> => new Set((hitModifiers || []).map(m => String(m).toLowerCase().trim()));
+/** A hit's tags: `move` (cast types included) for applyTo, `dmg` (the DMG types it deals) for the stat's scope. */
+interface HitTags { move: Set<string>; dmg: Set<string> }
 
 // True when `buff` applies to this hit (target and scope).
-function buffOnHit(buff: Effect, executingUnit: string, stateData: any, modsSet: Set<string>): buff is Effect & { stat: string } {
+function buffOnHit(buff: Effect, executingUnit: string, stateData: any, tags: HitTags): buff is Effect & { stat: string } {
   if (!isLiveStatBuff(buff)) return false;
   const targetUnit = buff.target || '@Self';
   const appliesToSelf = (targetUnit === '@Self' || targetUnit === '@Equipper' || targetUnit === executingUnit) &&
@@ -166,10 +167,10 @@ function buffOnHit(buff: Effect, executingUnit: string, stateData: any, modsSet:
   if (!(appliesToSelf || appliesToTeam || appliesToActive || targetsEnemy(buff))) return false;
 
   // applyTo overrides name-based scope.
-  if (applyToOf(buff).length > 0) return appliesToMove(buff, modsSet);
+  if (applyToOf(buff).length > 0) return appliesToMove(buff, tags.move);
 
   const requiredScope = findScope(buff.stat.toLowerCase().trim());
-  return !requiredScope || SCOPE_HIT_TAGS[requiredScope].some(t => modsSet.has(t));
+  return !requiredScope || SCOPE_HIT_TAGS[requiredScope].some(t => tags.dmg.has(t));
 }
 
 // A hit's caster, multiplier, tags and formula. `restat`: re-resolve stat-reading multipliers.
@@ -187,7 +188,10 @@ function hitShape(hitConfig: HitConfig, stateData: any, team: any[], restat: boo
   const castTypes = hitConfig.castTypes || [];
   const moveName = hitConfig.moveName || '';
   const formattedPointer = hitConfig.moveRef || `@${executingUnit}(${moveName})`;
-  const hitModifiers = Array.from(modifierSet([...dmgTypes, ...castTypes, hitConfig.actionId || '', moveName, formattedPointer]));
+  const tags: HitTags = {
+    move: modifierSet([...dmgTypes, ...castTypes, hitConfig.actionId || '', moveName, formattedPointer]),
+    dmg: modifierSet(dmgTypes)
+  };
 
   // Tune damage never scales off a stat.
   const isTuneDmg = castTypes.some(c => c.toLowerCase().includes('tune'));
@@ -195,7 +199,7 @@ function hitShape(hitConfig: HitConfig, stateData: any, team: any[], restat: boo
   const isNegativeStatusDmg = !isTuneDmg && dmgTypes.length === 1 && dmgTypes[0] in NEGATIVE_STATUS_MULTS;
   // '' ("None") must not fall back to ATK.
   const scalarType = isTuneDmg ? '' : (hitConfig.scalar ?? 'ATK').toLowerCase();
-  return { executingUnit, pctMult, flatMult, dmgTypes, castTypes, hitModifiers, isTuneDmg, isNegativeStatusDmg, scalarType };
+  return { executingUnit, pctMult, flatMult, dmgTypes, castTypes, tags, isTuneDmg, isNegativeStatusDmg, scalarType };
 }
 
 function enemyMults(stateData: any, buffTotals: BuffTotals) {
@@ -207,8 +211,8 @@ function enemyMults(stateData: any, buffTotals: BuffTotals) {
   return { unitLvl, enemyLvl, baseRes, defMult, resMultiplier };
 }
 
-function hitBuffParts(stateData: any, executingUnit: string, hitModifiers: string[], team: any[]) {
-  const { buffTotals, appliedBuffs } = CombatCalculator.aggregateBuffTotals(stateData, executingUnit, hitModifiers, team);
+function hitBuffParts(stateData: any, executingUnit: string, tags: HitTags, team: any[]) {
+  const { buffTotals, appliedBuffs } = CombatCalculator.aggregateBuffTotals(stateData, executingUnit, tags, team);
   return { buffTotals, appliedBuffs, ...enemyMults(stateData, buffTotals) };
 }
 
@@ -239,7 +243,7 @@ function casterStatParts(baseStats: CalculatedStats, buffTotals: BuffTotals, dmg
   const basePercentAtkDecimal = (getBaseStat('percentAtk') || 0) / 100;
   const generalAtkPctDecimal = (basePercentAtkDecimal - talentPctDecimal) + buffTotals.percentAtk;
 
-  const totalAtk = Math.floor((Math.floor(rawBaseAtk) * (1 + generalAtkPctDecimal)) + Math.floor(Math.floor(rawBaseAtk) * talentPctDecimal) + getBaseStat('flatAtk'));
+  const totalAtk = Math.floor((Math.floor(rawBaseAtk) * (1 + generalAtkPctDecimal)) + Math.floor(Math.floor(rawBaseAtk) * talentPctDecimal) + getBaseStat('flatAtk') + buffTotals.flatAtk);
   const totalHP = getBaseStat('baseHP') * (1 + (getBaseStat('percentHP') / 100) + buffTotals.percentHP) + getBaseStat('flatHP') + buffTotals.flatHP;
   const totalDef = getBaseStat('baseDef') * (1 + (getBaseStat('percentDef') / 100) + buffTotals.percentDef) + getBaseStat('flatDef') + buffTotals.flatDef;
 
@@ -425,17 +429,16 @@ export const CombatCalculator = {
   },
 
   // `skip`: buffs to leave out.
-  aggregateBuffTotals: (stateData: any, executingUnit: string, hitModifiers: string[], team: any[] = [], skip?: (buff: Effect) => boolean) => {
+  aggregateBuffTotals: (stateData: any, executingUnit: string, tags: HitTags, team: any[] = [], skip?: (buff: Effect) => boolean) => {
     const buffTotals = emptyBuffTotals();
 
     const appliedBuffs: Record<string, Effect> = {};
     const activeBuffs = stateData.activeBuffs || {};
-    const modsSet = hitModifierSet(hitModifiers);
 
     const getProviderStats = providerStatsCache(team, stateData);
 
     for (const [key, buff] of Object.entries(activeBuffs) as [string, Effect][]) {
-      if (!buffOnHit(buff, executingUnit, stateData, modsSet) || skip?.(buff)) continue;
+      if (!buffOnHit(buff, executingUnit, stateData, tags) || skip?.(buff)) continue;
       const { totalVal, isPct } = readBuffTotal(buff, buff.provider || executingUnit, team, getProviderStats, stateData);
       classifyBuffIntoTotals(buff.stat.toLowerCase().trim(), totalVal, isPct, buffTotals);
       appliedBuffs[key] = asApplied(buff, totalVal, isPct);
@@ -470,14 +473,13 @@ export const CombatCalculator = {
   },
 
   // Tune: TUNE_DEBUFF_BUCKETS enemy debuffs, scope still applies.
-  aggregateTuneBuffTotals: (stateData: any, executingUnit: string, hitModifiers: string[], team: any[] = []): { buffTotals: BuffTotals; appliedBuffs: Record<string, Effect> } => {
+  aggregateTuneBuffTotals: (stateData: any, executingUnit: string, tags: HitTags, team: any[] = []): { buffTotals: BuffTotals; appliedBuffs: Record<string, Effect> } => {
     const buffTotals = emptyBuffTotals();
     const appliedBuffs: Record<string, Effect> = {};
-    const modsSet = hitModifierSet(hitModifiers);
     const getProviderStats = providerStatsCache(team, stateData);
 
     for (const [key, buff] of Object.entries(stateData.activeBuffs || {}) as [string, Effect][]) {
-      if (!targetsEnemy(buff) || !buffOnHit(buff, executingUnit, stateData, modsSet)) continue;
+      if (!targetsEnemy(buff) || !buffOnHit(buff, executingUnit, stateData, tags)) continue;
       const { totalVal, isPct } = readBuffTotal(buff, buff.provider || executingUnit, team, getProviderStats, stateData);
       const bucket = resolveMultiplierBucket(buff.stat.toLowerCase().trim(), isPct);
       if (!bucket || !TUNE_DEBUFF_BUCKETS.has(bucket)) continue;
@@ -495,11 +497,10 @@ export const CombatCalculator = {
     const { executingUnit } = shape;
     if (shape.isTuneDmg || shape.isNegativeStatusDmg || (executingUnit === unit && hitConfig.statScaledMult)) return null;
 
-    const modsSet = hitModifierSet(shape.hitModifiers);
     const readsUnitStats = (buff: Effect) => buff.provider === unit && readsSelfStats(buff.value);
     const varying = (Object.values(stateData.activeBuffs || {}) as Effect[])
-      .filter(buff => readsUnitStats(buff) && buffOnHit(buff, executingUnit, stateData, modsSet));
-    const fixed = CombatCalculator.aggregateBuffTotals(stateData, executingUnit, shape.hitModifiers, team, readsUnitStats).buffTotals;
+      .filter(buff => readsUnitStats(buff) && buffOnHit(buff, executingUnit, stateData, shape.tags));
+    const fixed = CombatCalculator.aggregateBuffTotals(stateData, executingUnit, shape.tags, team, readsUnitStats).buffTotals;
     const fixedParts = { buffTotals: fixed, ...enemyMults(stateData, fixed) };
     const casterStats = executingUnit === unit ? null : CombatCalculator.calculateFinalStats(executingUnit, [], team);
 
@@ -526,7 +527,7 @@ export const CombatCalculator = {
     const titleStr = hitConfig.title || 'Active Hit';
 
     const baseStats = CombatCalculator.calculateFinalStats(executingUnit, [], team);
-    const parts = hitBuffParts(stateData, executingUnit, shape.hitModifiers, team);
+    const parts = hitBuffParts(stateData, executingUnit, shape.tags, team);
     const { buffTotals, appliedBuffs, unitLvl, enemyLvl, baseRes, defMult, resMultiplier } = parts;
     const stats = casterStatParts(baseStats, buffTotals, dmgTypes, scalarType);
     const { baseDmgBonus, scalar, scalingStatVal, scalarBonusPct, finalCritRate, finalCritDamage } = stats;
@@ -559,11 +560,11 @@ export const CombatCalculator = {
       nonCritDmg = calculatedTotal; critDmg = calculatedTotal;
     } else if (isTuneDmg) {
       formulaUsed = 'Tune';
-      const tuneAgg = CombatCalculator.aggregateTuneBuffTotals(stateData, executingUnit, shape.hitModifiers, team);
+      const tuneAgg = CombatCalculator.aggregateTuneBuffTotals(stateData, executingUnit, shape.tags, team);
       resolvedBuffTotals = tuneAgg.buffTotals;
       resolvedAppliedBuffs = tuneAgg.appliedBuffs;
       resMult = CombatCalculator.calcResistance(baseRes, 0, resolvedBuffTotals.reduceRes);
-      def = CombatCalculator.calcDefense(unitLvl, enemyLvl, 0, resolvedBuffTotals.reduceDef);
+      def = CombatCalculator.calcDefense(unitLvl, enemyLvl, buffTotals.ignoreDef, resolvedBuffTotals.reduceDef);
       resolvedBuffTotals.tuneBreakBoost = CombatCalculator.calculateFinalStats(executingUnit, buffsReaching(stateData, executingUnit), team, stateData).tuneBreakBoost / 100;
       calculatedTotal = CombatCalculator.calcTuneDmg(pctMult + flatMult, resolvedBuffTotals.tuneBreakBoost, resolvedBuffTotals.dmgTaken, 0, resMult, def);
       nonCritDmg = calculatedTotal; critDmg = calculatedTotal;

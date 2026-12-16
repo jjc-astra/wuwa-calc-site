@@ -5,7 +5,7 @@ import { CommonUtils } from '../../utils/Common';
 import { buildRotationFile, nonDefaultSetTag } from '../../utils/rotationExport';
 import type { CalcInput } from '../../types/results';
 import { ROTATION_TYPE_LABELS, ROTATION_TYPE_OPTIONS } from '../../data/rotationTypes';
-import type { RotationTypeKey } from '../../data/rotationTypes';
+import type { SavedRotationType } from '../../data/rotationTypes';
 
 interface ExportRotationDialogProps {
   source: CalcInput;
@@ -19,7 +19,7 @@ const withJsonExtension = (name: string, fallback: string): string => {
 
 export const ExportRotationDialog: React.FC<ExportRotationDialogProps> = ({ source, onClose }) => {
   const [author, setAuthor] = useState('');
-  const [rotationType, setRotationType] = useState<RotationTypeKey>('linear');
+  const [rotationType, setRotationType] = useState<SavedRotationType>('linear');
   // Name presets end in the rotation type; null = preset.
   const typeSuffix = `_${ROTATION_TYPE_LABELS[rotationType]}`;
   // Non-default sets can change the rotation, so they tag its name.
@@ -35,7 +35,7 @@ export const ExportRotationDialog: React.FC<ExportRotationDialogProps> = ({ sour
     try {
       const rotationFile = await buildRotationFile(source, {
         author: author.trim(),
-        rotationType: rotationType === 'unclassified' ? null : rotationType
+        rotationType
       });
       CommonUtils.downloadJson(rotationFile, withJsonExtension(rotationName, defaultRotationName));
       onClose();

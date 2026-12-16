@@ -353,6 +353,11 @@
     color: color-mix(in srgb, var(--accent) 55%, #ffffff);
 }
 
+/* Compact, for headers and tags. */
+.ranking-dmgtype-col-header .segmented-toggle-btn,
+.loop-kind-toggle .segmented-toggle-btn { flex: none; padding: 2px 0.375rem; font-size: 0.62rem; }
+.loop-kind-toggle { display: inline-flex; margin: -0.125rem 0; cursor: default; }
+
 .results-dps-type-select { width: auto; min-width: 11ch; padding: 2px 0.375rem; font-size: var(--font-secondary); }
 
 .dmg-time-window-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin-top: var(--space-3); }

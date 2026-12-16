@@ -106,6 +106,12 @@ export const TimingModsPanel: React.FC<TimingModsPanelProps> = ({ data, updateNo
           <label className="form-label caps-label">Swap Time</label>
           <AutocompleteInput mode="dsl-value" value={displayTimeVal(data.swapTiming, 'f')} onValueChange={val => updateNode({ swapTiming: val })} onBlur={makeTimeBlur(data, updateNode, 'swapTiming', 'frames')} placeholder="e.g. 9f" />
         </div>
+        {data.castTypes?.includes('Intro') && (
+          <div className="form-group">
+            <label className="form-label caps-label" {...tip('Frame the previous unit\'s Outro buffs begin (those set to Start on Intro). Frozen frames don\'t count. Empty: at the swap.')}>Outro Buffs At</label>
+            <AutocompleteInput mode="dsl-value" value={displayTimeVal(data.outroBuffStart, 'f')} onValueChange={val => updateNode({ outroBuffStart: val })} onBlur={makeTimeBlur(data, updateNode, 'outroBuffStart', 'frames')} placeholder="0f" />
+          </div>
+        )}
         <div className="form-group">
           <label className="form-label caps-label">Priority</label>
           <AutocompleteInput mode="dsl-value" value={String(data.priority ?? 0)} onValueChange={val => updateNode({ priority: val })} placeholder="@Default.basicPriority" />

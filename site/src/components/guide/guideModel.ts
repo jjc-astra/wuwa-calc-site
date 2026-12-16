@@ -132,6 +132,8 @@ export interface GuideJob {
   key: string;
   entry: GuideEntry;
   team: TeamSlot[];
+  // Set when the team isn't the ranked one: its Energy Regen is refitted. True slots keep their main stats.
+  refit?: boolean[];
 }
 
 // An entry's team with the selection applied.
@@ -144,9 +146,14 @@ function buildTeam(entry: GuideEntry, slots: GuideSlotChoice[]): TeamSlot[] {
   });
 }
 
-function makeJob(entry: GuideEntry, team: TeamSlot[]): GuideJob {
-  const fingerprint = team.map(s => [s.character, s.sequence, s.weapon, s.rank, s.layout, s.echoes.map(e => e.mainStat)]);
-  return { key: `${entry.id}::${JSON.stringify(fingerprint)}`, entry, team };
+const investmentOf = (team: TeamSlot[]): string =>
+  JSON.stringify(team.map(s => [s.character, s.sequence, s.weapon, s.rank, s.layout, s.echoes.map(e => e.mainStat)]));
+
+function makeJob(entry: GuideEntry, slots: GuideSlotChoice[]): GuideJob {
+  const team = buildTeam(entry, slots);
+  const investment = investmentOf(team);
+  const refit = investment === investmentOf(entry.run.team) ? undefined : slots.map(slot => !!slot.echo);
+  return { key: `${entry.id}::${investment}${refit ? `::${JSON.stringify(refit)}` : ''}`, entry, team, refit };
 }
 
 // Set build key: worn sets plus main echo (picks the main set leaves unworn don't count).
@@ -159,7 +166,7 @@ function jobForConfig(group: GuideTeamGroup, config: GuideConfig): GuideJob {
   const withSets = group.entries.filter(e =>
     config.slots.every((s, i) => !s.setSignature || setSignatureOf(e.team[i]) === s.setSignature));
   const entry = pickRotationEntry({ ...group, entries: withSets.length > 0 ? withSets : group.entries }, config.slots.map(s => s.sequence), config.slots.map(s => s.weapon));
-  return makeJob(entry, buildTeam(entry, config.slots));
+  return makeJob(entry, config.slots);
 }
 
 // --- Metrics ------------------------------------------------------------------------------

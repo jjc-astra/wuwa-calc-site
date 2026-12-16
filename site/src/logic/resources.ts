@@ -31,7 +31,11 @@ export function resourceCap(charName: string, key: string): number {
   if (key === 'concerto' || key === 'maxConcerto') return CHARACTER_DEFAULTS.maxConcerto;
   if (key === 'tune' || key === 'maxTune') return ENEMY_DEFAULTS.maxTune;
   const dbChar = DataLoader.characterDB[charName] || {};
-  if (key === 'energy' || key === 'maxEnergy') return parseFloat(String(dbChar.maxEnergy)) || CHARACTER_DEFAULTS.maxEnergy;
+  if (key === 'energy' || key === 'maxEnergy') {
+    // 0: a unit without Energy.
+    const max = parseFloat(String(dbChar.maxEnergy));
+    return Number.isFinite(max) ? max : CHARACTER_DEFAULTS.maxEnergy;
+  }
   if (key.startsWith('forte') || key.startsWith('maxForte')) {
     const slot = key.replace('maxForte', '').replace('forte', '');
     return forteMax(dbChar, slot);

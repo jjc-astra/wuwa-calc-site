@@ -196,8 +196,9 @@ export const ContextManager = {
           getBuffMaxStacks: (debuffName: string) => lookupBuff('Enemy', debuffName)?.maxStacks || 1,
           hasBuff: (debuffName: string) => isBuffLive(lookupBuff('Enemy', debuffName)) ? 1 : 0
         },
-        // Roster names, plus HasBuff across the team.
+        // Roster names, plus HasBuff and ElementCount across the team.
         team: Object.assign([...teamNames], {
+          elementCount: (element: string) => teamNames.filter(name => DataLoader.characterDB[name]?.element === element).length,
           hasBuff: (buffName: string) => ([
             ...teamNames.map(name => lookupBuff(name, buffName)),
             activeState.activeBuffs?.[scopedKey('@Team', buffName)],

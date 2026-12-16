@@ -10,7 +10,7 @@ import { ConfirmDialog } from '../common/ConfirmDialog';
 import { ExportRotationDialog } from '../common/ExportRotationDialog';
 import type { CalcInput } from '../../types/results';
 import { toSavedRow } from '../../store/useRotationStore';
-import { loopEndIndexOf, loopSplitRowIndices } from '../../logic/rotationRows';
+import { firstLoopStartOf, loopEndIndexOf, loopSplitRowIndices } from '../../logic/rotationRows';
 import { useLatestCallback } from '../../hooks/useLatestCallback';
 import { subscribeLinkedScroll } from '../../store/useLinkedRowStore';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -30,7 +30,7 @@ interface ScrollbarSegment {
   color?: string;
 }
 
-// Scrollbar minimap: a bar per same-unit run, plus loop and sub-loop markers.
+// Scrollbar minimap: a bar per same-unit run, plus loop, first loop and sub-loop markers.
 function buildRotationScrollbarSegments(rows: any[], loopStartIndex: number, loopEndIndex: number, splitIndices: number[]): ScrollbarSegment[] {
   const n = rows.length;
   if (n === 0) return [];
@@ -110,6 +110,7 @@ export const RotationBuilder: React.FC<RotationBuilderProps> = ({ isOpen, onTogg
     setLoopEndOverride,
     resetLoopEnd,
     setLoopSplit,
+    setFirstLoop,
     removeRepeatBlock,
     setRepeatCount,
     setRepeatFinalTiming,
@@ -434,13 +435,14 @@ export const RotationBuilder: React.FC<RotationBuilderProps> = ({ isOpen, onTogg
     () => loopSplitRowIndices(rows, loopStartIndex, endingRotationEnabled, mainDps),
     [rows, loopStartIndex, endingRotationEnabled, mainDps]
   );
+  const firstLoopIndex = firstLoopStartOf(rows, loopStartIndex);
   const loopSplits = useMemo(() => new Map(splitIndices.map((rowIndex, i) => [rowIndex, {
     label: splitIndices.length > 1 ? String(i + 1) : '',
     manual: rows[rowIndex]?.loopSplit === true
   }])), [splitIndices, rows]);
   const scrollbarSegments = useMemo(
-    () => buildRotationScrollbarSegments(rows, loopStartIndex, loopEndIndex, splitIndices),
-    [rows, loopStartIndex, loopEndIndex, splitIndices]
+    () => buildRotationScrollbarSegments(rows, loopStartIndex, loopEndIndex, firstLoopIndex === -1 ? splitIndices : [firstLoopIndex, ...splitIndices]),
+    [rows, loopStartIndex, loopEndIndex, firstLoopIndex, splitIndices]
   );
 
   return (
@@ -562,6 +564,9 @@ export const RotationBuilder: React.FC<RotationBuilderProps> = ({ isOpen, onTogg
                       onResetLoopStart={resetLoopStart}
                       isLoopEnd={i === loopEndIndex}
                       onResetLoopEnd={resetLoopEnd}
+                      isFirstLoopStart={i === firstLoopIndex}
+                      canBeFirstLoop={i === loopStartIndex && firstLoopIndex === -1 && splitIndices.length > 0}
+                      onSetFirstLoop={setFirstLoop}
                       loopSplit={loopSplits.get(i)}
                       onSetLoopSplit={setLoopSplit}
                       isEndRotationStart={i === loopEndIndex + 1 && hasEndRotationContent}

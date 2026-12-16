@@ -7,7 +7,7 @@ import type { RankingIndexEntry, ResultsFile, DpsWindowKey } from '../types/resu
 import { dpsFieldOf } from '../data/dpsWindows';
 import { rotationTypeKey } from '../data/rotationTypes';
 import { DEFAULT_RANKING_FILTERS, RANKING_ELEMENTS, RANKING_DMG_CATEGORIES } from '../components/rankings/RankingFilterToolbar';
-import type { RankingFilters, RankingElement, RankingDmgCategory } from '../components/rankings/RankingFilterToolbar';
+import type { RankingFilters, RankingShow, RankingElement, RankingDmgCategory } from '../components/rankings/RankingFilterToolbar';
 
 // A ranked rotation as listed in the index.
 export type RankingEntry = RankingIndexEntry & {
@@ -22,12 +22,15 @@ export interface RankingPin { id: string; r0Slots: number[] }
 /** Tells an entry's R0 variants apart. */
 export const entryKey = ({ id, r0Slots = [] }: { id: string; r0Slots?: number[] }): string => (r0Slots.length > 0 ? `${id}#r0=${r0Slots.join('')}` : id);
 
-// Best Only grouping: same characters, slots and sequences.
-function rotationGroupKey(entry: RankingEntry): string {
-  return entry.characters.map((character, i) => `${character}@S${entry.sequences[i] ?? 0}`).join('|');
-}
+// Entries with the same key compete; only the best is listed.
+const GROUP_KEYS: Record<Exclude<RankingShow, 'all'>, (entry: RankingEntry) => string> = {
+  // Same characters, slots and sequences.
+  bestRotation: entry => entry.characters.map((character, i) => `${character}@S${entry.sequences[i] ?? 0}`).join('|'),
+  // Same Main DPS.
+  metaTeam: entry => entry.characters[0]
+};
 
-/** Filters, Best Only dedupe, then DPS-descending sort. `tags`: characters the team must have. */
+/** Filters, best-per-group dedupe, then DPS-descending sort. `tags`: characters the team must have. */
 export function filterRankingEntries(
   entries: RankingEntry[],
   filters: RankingFilters,
@@ -37,7 +40,7 @@ export function filterRankingEntries(
   const elementFilterActive = filters.elements.length < RANKING_ELEMENTS.length;
   const categoryFilterActive = filters.dmgCategories.length < RANKING_DMG_CATEGORIES.length;
 
-  // Filter before Best Only dedupe.
+  // Filter before the dedupe.
   let candidates = entries.filter(entry => {
     for (let i = 0; i < 3; i++) {
       const slotChar = entry.characters[i];
@@ -59,10 +62,11 @@ export function filterRankingEntries(
     return true;
   });
 
-  if (filters.bestOnly) {
+  if (filters.show !== 'all') {
+    const groupKey = GROUP_KEYS[filters.show];
     const bestByGroup = new Map<string, RankingEntry>();
     for (const entry of candidates) {
-      const key = rotationGroupKey(entry);
+      const key = groupKey(entry);
       const existing = bestByGroup.get(key);
       const dps = entry.dpsStats[dpsFieldOf(activeWindow)] ?? 0;
       const existingDps = existing ? existing.dpsStats[dpsFieldOf(activeWindow)] ?? 0 : -Infinity;
@@ -167,7 +171,12 @@ export const useRankingsStore = create<RankingsState>()(
         return {
           ...currentState,
           ...persisted,
-          filters: { ...currentState.filters, ...(persisted.filters || {}) }
+          filters: {
+            ...currentState.filters,
+            ...(persisted.filters || {}),
+            // Optimized was saved as unclassified.
+            ...((persisted.filters?.rotationStyle as string) === 'unclassified' && { rotationStyle: 'optimized' as const })
+          }
         };
       },
       // Deferred until the store exists.

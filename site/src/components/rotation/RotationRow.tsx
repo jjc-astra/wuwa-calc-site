@@ -16,6 +16,7 @@ import { DSLParser } from '../../logic/dsl/dslParser';
 import { DialGauge, VerticalGauge, MultiForteGauge } from './Gauge';
 import { SubPanel } from './SubPanel';
 import { Dropdown } from '../common/Dropdown';
+import { SegmentedToggle } from '../common/SegmentedToggle';
 import type { DropdownGroup } from '../common/Dropdown';
 import { TooltipManager, charThemeVars, getCharacterThemeColor, tip } from '../../utils/Common';
 import { teamCharacters } from '../../utils/TeamUtils';
@@ -26,6 +27,11 @@ import { useTimelineViewStore } from '../../store/useTimelineViewStore';
 import { TWO_MIN } from '../../logic/rotationRows';
 import { castRule, compareComboRank, rowStartEvents, ruleEventsMatch } from '../../logic/engineValues';
 import { bindingKey, bindingsOf } from '../../logic/inputBindings';
+
+const LOOP_KINDS = [
+  { value: 'loop', label: 'Loop', tooltip: 'Repeats until the rotation ends' },
+  { value: 'first', label: 'First Loop', tooltip: 'Plays once: the next sub-loop becomes the loop' }
+];
 
 interface RotationRowProps {
   index: number;
@@ -47,6 +53,11 @@ interface RotationRowProps {
   onResetLoopStart?: () => void;
   isLoopEnd?: boolean;
   onResetLoopEnd?: () => void;
+  // Start of a first loop that isn't repeated.
+  isFirstLoopStart?: boolean;
+  // This loop start has a sub-loop that can take over as the loop.
+  canBeFirstLoop?: boolean;
+  onSetFirstLoop?: (on: boolean) => void;
   // Sub-loop start; `manual` if set by the row's loopSplit.
   loopSplit?: { label: string; manual: boolean };
   onSetLoopSplit?: (index: number, value: boolean | undefined) => void;
@@ -108,6 +119,9 @@ export const RotationRow = React.memo<RotationRowProps>(({
   onResetLoopStart,
   isLoopEnd,
   onResetLoopEnd,
+  isFirstLoopStart = false,
+  canBeFirstLoop = false,
+  onSetFirstLoop,
   loopSplit,
   onSetLoopSplit,
   isEndRotationStart,
@@ -137,6 +151,12 @@ export const RotationRow = React.memo<RotationRowProps>(({
   useEffect(() => useLinkedRowStore.subscribe(s => {
     rowRef.current?.classList.toggle('is-linked', isLinkedIn(s, row.id));
   }), [row.id]);
+
+  const loopKindToggle = (
+    <span className="loop-kind-toggle" draggable onDragStart={e => { e.preventDefault(); e.stopPropagation(); }} onClick={e => e.stopPropagation()}>
+      <SegmentedToggle value={isFirstLoopStart ? 'first' : 'loop'} options={LOOP_KINDS} onChange={v => onSetFirstLoop?.(v === 'first')} ariaLabel="Loop type" />
+    </span>
+  );
 
   const teamUnits = teamCharacters(team);
   const selectedUnit = row.unit || '';
@@ -404,6 +424,7 @@ export const RotationRow = React.memo<RotationRowProps>(({
           >
             <span className="loop-tag-icon">⟳</span>
             <span className="loop-tag-label">LOOP START</span>
+            {canBeFirstLoop && loopKindToggle}
             {isLoopStartOverride && (
               <button
                 className="loop-tag-reset"
@@ -420,6 +441,14 @@ export const RotationRow = React.memo<RotationRowProps>(({
             </div>
           ))}
         </>
+      )}
+
+      {isFirstLoopStart && (
+        <div className="loop-split-tag" {...tip('First loop starts here. It plays once, then the loop repeats.')}>
+          <span className="loop-tag-icon">⟳</span>
+          <span className="loop-tag-label">FIRST LOOP</span>
+          {loopKindToggle}
+        </div>
       )}
 
       {loopSplit && (

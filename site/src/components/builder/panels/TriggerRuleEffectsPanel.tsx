@@ -47,6 +47,16 @@ const SelectField: React.FC<FieldProps & { value: string; onChange: (value: stri
   </EffField>
 );
 
+const CheckField: React.FC<{ label: string; hint?: string; checked: boolean; onChange: (checked: boolean) => void }> = ({ label, hint, checked, onChange }) => (
+  <div className="form-group flex-1" style={{ minWidth: '8.125rem', margin: 0 }}>
+    <label className="form-label caps-label text-dim" style={{ opacity: 0, marginBottom: '2px', height: '0.875rem' }}>_</label>
+    <label className="toolbar-toggle-label w-100" style={{ margin: 0, height: '2rem', display: 'flex', alignItems: 'center', justifyContent: 'center', boxSizing: 'border-box' }} {...(hint ? tip(hint) : {})}>
+      <input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} />
+      <span>{label}</span>
+    </label>
+  </div>
+);
+
 // The effect being composed, before it's added.
 interface EffectDraft {
   type: string;
@@ -61,6 +71,7 @@ interface EffectDraft {
   stackBeh: 'resettable' | 'separate';
   expBeh: 'clear' | 'drop_one' | 'drop_half' | 'keep';
   remSwap: boolean;
+  onIntro: boolean;
   action: string;
   targetKind: 'buff' | 'cooldown';
 }
@@ -69,7 +80,7 @@ type TextDraftKey = 'name' | 'target' | 'applyTo' | 'stat' | 'val' | 'stacks' | 
 
 const BLANK_DRAFT: EffectDraft = {
   type: 'buff', name: '', target: '@Self', applyTo: '', stat: '', val: '', stacks: '1', max: '', dur: '',
-  stackBeh: 'resettable', expBeh: 'clear', remSwap: false, action: 'add', targetKind: 'buff'
+  stackBeh: 'resettable', expBeh: 'clear', remSwap: false, onIntro: false, action: 'add', targetKind: 'buff'
 };
 
 // "5" -> 5; "5%" and "05" stay text.
@@ -131,7 +142,7 @@ export const TriggerRuleEffectsPanel: React.FC<TriggerRuleEffectsPanelProps> = (
   };
 
   const handleAddEffect = () => {
-    const { type, name, target, applyTo, stat, val, stacks, max, dur, stackBeh, expBeh, remSwap, action, targetKind } = draft;
+    const { type, name, target, applyTo, stat, val, stacks, max, dur, stackBeh, expBeh, remSwap, onIntro, action, targetKind } = draft;
     const newEff: Effect = { type: type as any, name: flattenDslShorthand(name.trim()) };
     if (target && target !== '@Self') newEff.target = target;
 
@@ -149,6 +160,7 @@ export const TriggerRuleEffectsPanel: React.FC<TriggerRuleEffectsPanelProps> = (
       if (stackBeh === 'separate') newEff.stackBehavior = stackBeh;
       if (expBeh && expBeh !== 'clear') newEff.expireBehavior = expBeh;
       if (remSwap) newEff.removeOnSwap = true;
+      if (onIntro) newEff.startsOnIntro = true;
     } else if (type === 'buffAction' && targetKind === 'cooldown') {
       newEff.type = 'cooldown' as any;
       if (action === 'reset') {
@@ -176,7 +188,7 @@ export const TriggerRuleEffectsPanel: React.FC<TriggerRuleEffectsPanelProps> = (
     // Keep choices for the next effect.
     set({
       name: BLANK_DRAFT.name, target: BLANK_DRAFT.target, applyTo: BLANK_DRAFT.applyTo, stat: BLANK_DRAFT.stat,
-      val: BLANK_DRAFT.val, stacks: BLANK_DRAFT.stacks, max: BLANK_DRAFT.max, dur: BLANK_DRAFT.dur, remSwap: BLANK_DRAFT.remSwap
+      val: BLANK_DRAFT.val, stacks: BLANK_DRAFT.stacks, max: BLANK_DRAFT.max, dur: BLANK_DRAFT.dur, remSwap: BLANK_DRAFT.remSwap, onIntro: BLANK_DRAFT.onIntro
     });
   };
 
@@ -208,6 +220,7 @@ export const TriggerRuleEffectsPanel: React.FC<TriggerRuleEffectsPanelProps> = (
         stackBeh: (eff.stackBehavior as any) || 'resettable',
         expBeh: (eff.expireBehavior as any) || 'clear',
         remSwap: !!eff.removeOnSwap,
+        onIntro: !!eff.startsOnIntro,
         action: (eff.action as any) || 'add'
       });
     }
@@ -363,13 +376,10 @@ export const TriggerRuleEffectsPanel: React.FC<TriggerRuleEffectsPanelProps> = (
                       { value: 'keep', label: 'Keep Stacks' }
                     ]}
                   />
-                  <div className="form-group flex-1" style={{ minWidth: '8.125rem', margin: 0 }}>
-                    <label className="form-label caps-label text-dim" style={{ opacity: 0, marginBottom: '2px', height: '0.875rem' }}>_</label>
-                    <label className="toolbar-toggle-label w-100" style={{ margin: 0, height: '2rem', display: 'flex', alignItems: 'center', justifyContent: 'center', boxSizing: 'border-box' }}>
-                      <input type="checkbox" checked={draft.remSwap} onChange={(e: React.ChangeEvent<HTMLInputElement>) => set({ remSwap: e.target.checked })} />
-                      <span>Clear on Swap</span>
-                    </label>
-                  </div>
+                  <CheckField label="Clear on Swap" checked={draft.remSwap} onChange={remSwap => set({ remSwap })} />
+                  {(data.castTypes?.includes('Outro') || /Outro/.test(data.triggerRule || '') || draft.onIntro) && (
+                    <CheckField label="Starts on Intro" hint="Begins at the incoming Intro's Outro Buffs At frame, not at the swap" checked={draft.onIntro} onChange={onIntro => set({ onIntro })} />
+                  )}
                 </div>
               </>
             )}

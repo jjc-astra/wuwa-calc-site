@@ -295,7 +295,7 @@ export const DIAGRAMS = {
       W0{"row has<br/>a unit?"}
       W0 -- no --> W1["inherits only"]:::logic
       W0 -- yes --> W2["_getModifiedMoveData<br/>(cached per action)"]:::logic
-      W2 --> W3["_applyInheritance: pools, trackers,<br/>cooldowns, buffs (removeOnSwap dropped<br/>on a swap), @Next buffs, stance"]:::logic
+      W2 --> W3["_applyInheritance: pools, trackers,<br/>cooldowns, buffs (removeOnSwap dropped<br/>on an Outro or swap), @Next buffs, stance"]:::logic
       W3 --> W4["first row: Full Energy / Concerto,<br/>_primeCombatStart (OnStart + ALWAYS)"]:::logic
       W4 --> W5["waits, then _resolveTimings<br/>(next diagrams)"]:::logic
     end
@@ -416,7 +416,7 @@ export const DIAGRAMS = {
       D1 --> D2["_processQueuedHits:<br/>each hit now due"]:::logic
       D2 --> D3{"within<br/>allowedHits?"}
       D3 -- no --> D4["skipped<br/>(cut short)"]:::alert
-      D3 -- yes --> D5["DSL hit mult resolved now (hitState:<br/>live state, the origin row's @Move);<br/>hitResources; OnHit"]:::logic
+      D3 -- yes --> D5["DSL hit mult resolved now (hitState:<br/>live state, the origin row's @Move);<br/>hitResources (teammates get half the<br/>Energy); OnHit"]:::logic
       D5 --> D6["_pendingHits: hit config + state<br/>snapshot, priced later"]:::logic
       D6 --> D7["AfterHit(n)"]:::logic
     end
@@ -490,7 +490,7 @@ export const DIAGRAMS = {
       direction TB
       P1["DSL values resolved (value, duration,<br/>maxStacks); source + provider set"]:::logic
       P1 --> P2{"target @Next?"}
-      P2 -- yes --> P3["pendingNextBuffs: applied to the<br/>next row's unit on inheritance"]:::logic
+      P2 -- yes --> P3["pendingNextBuffs: applied to the<br/>next row's unit on inheritance;<br/>startsOnIntro ones wait for its outroBuffStart"]:::logic
       P2 -- no --> P4["_resolveTargets: @Self, @Team,<br/>@TeamOthers, @Enemy, @Active, a name"]:::logic
       P0["_fire / _fireTrackerEvents (_nested):<br/>past 32 events firing inside each other,<br/>the chain is cut with a loop warning"]:::alert
       P0 ~~~ P1
@@ -530,7 +530,7 @@ export const DIAGRAMS = {
     end
     subgraph Other["Tune, NegativeStatus"]
       direction TB
-      T1["Tune: no scalar stat, none of the caster's buffs;<br/>calcTuneDmg (TUNE_BASE_DMG, the caster's Tune Break<br/>Boost; @Enemy DEF/RES reduction and DMG Taken<br/>unscoped or scoped to Tune only)"]:::logic
+      T1["Tune: no scalar stat, no caster buffs but<br/>DEF Ignore and Tune Break Boost;<br/>calcTuneDmg (TUNE_BASE_DMG; @Enemy DEF/RES reduction and DMG Taken<br/>unscoped or scoped to Tune only)"]:::logic
       N1["NegativeStatus: only @Enemy debuffs or buffs<br/>naming the status; base from the enemy's<br/>stacks → calcNegativeStatusDmg"]:::logic
       T1 ~~~ N1
     end
@@ -553,6 +553,7 @@ export const DIAGRAMS = {
       X2 -->|"no duration"| X4["runs everything once"]:::logic
       X2 -->|"ok"| X5["reps: with Ending Rotation, endingPlacement (whole<br/>sub-loops that fit in 120 s, −1 if it starts earlier, min 1;<br/>same as the table); else enough to pass 120 s, at least 3"]:::logic
       X1 -.-> XS["loopSplitStarts: sub-loops start after each main<br/>DPS normal Outro (not Unison) in the loop, or at a row's loopSplit<br/>(Split Loop / the tag's ✕ and ↺)"]:::logic
+      X1 -.-> XF["firstLoopStartOf: a loopSplit before the loop starts<br/>a first loop that isn't repeated; the opener ends there"]:::logic
       X5 --> X6["the Ending Rotation preview's run if the same<br/>length, else recalculateState(full);<br/>each rep's real end read off it"]:::logic
       X6 --> X7["Ending Rotation before the 3rd rep: 2-Min reads<br/>that run, the loop windows a plain 3-rep run"]:::logic
     end
@@ -561,7 +562,7 @@ export const DIAGRAMS = {
       H1["priceHits: every _pendingHit through<br/>calculateDamageInstance, enemy HP carried"]:::logic
       H1 --> H2["sorted by game time"]:::logic
     end
-    subgraph Outs["per DPS window: Opener, First Loop (first sub-loop),<br/>Avg Loop (every sub-loop of 3 reps), 2-Min"]
+    subgraph Outs["per DPS window: Opener, First Loop (one-time, else first sub-loop),<br/>Avg Loop (every sub-loop of 3 reps), 2-Min"]
       direction TB
       O1["buildDpsStats: window damage / its length<br/>(loop windows null without a loop)"]:::logic
       O2["buildAllDmgOverTime: cumulative damage vs boss HP,<br/>kill time; Avg Loop folds its sub-loops per move"]:::logic
@@ -615,7 +616,7 @@ export const DIAGRAMS = {
     subgraph Repo["character_results/ (data repo or WIP)"]
       direction TB
       R1["rotations/: committed or<br/>promoted from WIP"]:::data
-      R1 --> R2["recalc-results: per rotation,<br/>buildRankedResults (withDefaultBuild:<br/>defaultSubstats + weapon R1, default<br/>enemy; runSummaryCalculation)"]:::worker
+      R1 --> R2["recalc-results: per rotation,<br/>buildRankedResults (runOnDefaultBuilds:<br/>defaultSubstats + weapon R1, default<br/>enemy; runs once for the ER each unit<br/>needs, again with it added)"]:::worker
       R2 --> R3["results/: written when changed;<br/>orphans deleted"]:::data
       R3 --> R4["generate-rankings-index:<br/>index.json (+ manifest in the repo)"]:::data
     end
@@ -745,7 +746,7 @@ export const DIAGRAMS = {
       F1["sequence range per slot<br/>(4-star units skip it); R0 slots<br/>recalculated (useRankedList)"]:::store
       F1 --> F2["rotation style, character tags"]:::store
       F2 --> F3["DMG type: the team's majority element /<br/>category (only when narrowed)"]:::store
-      F3 --> F4["Best Only: the best per<br/>characters + sequences"]:::store
+      F3 --> F4["Best Rotation: the best per<br/>characters + sequences;<br/>Meta Team: the best per Main DPS"]:::store
       F4 --> F5["sorted by the window's DPS; paged<br/>(back to page 1 on a change);<br/>pinned rows stay on top"]:::store
     end
     subgraph Row["RankingRow"]
@@ -820,8 +821,8 @@ export const DIAGRAMS = {
     end
     subgraph Run["calcs (after the check)"]
       direction TB
-      R1["useGuideFullCalc(selected): cached → shown;<br/>else runFullCalculation (main lane), also filling<br/>its summary; old results dimmed meanwhile"]:::worker
-      R1 --> R2["useGuideSummaries(all jobs): skips cached /<br/>failed, shares in-flight; runSummaryCalculation<br/>on the pool, cancelled once unwanted"]:::worker
+      R1["useGuideFullCalc(selected): cached → shown;<br/>else runFullCalculation (main lane; a changed<br/>team's ER refitted first), also filling<br/>its summary; old results dimmed meanwhile"]:::worker
+      R1 --> R2["useGuideSummaries(all jobs): skips cached /<br/>failed, shares in-flight; runSummaryCalculation<br/>(runWithRefittedEnergy off the ranked build)<br/>on the pool, cancelled once unwanted"]:::worker
     end
     subgraph Save["save (1 s after results land)"]
       direction TB
