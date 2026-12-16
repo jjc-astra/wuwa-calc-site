@@ -3,7 +3,7 @@ import { DataLoader } from '../utils/DataLoader';
 import { GAME_DEFAULTS } from '../data/db';
 import { DIFFICULTY, DIFFICULTY_CURVE, DIFFICULTY_REFERENCE, MAX_STARS, PRESS_STYLES } from '../data/difficulty';
 import type { PressStyle } from '../data/difficulty';
-import { framesToSeconds } from '../utils/Frames';
+import { framesToSeconds, toFrames } from '../utils/Frames';
 import type { DifficultyRun, DifficultyScore, DpsStats } from '../types/results';
 import { bindingKey } from './inputBindings';
 import { resourceCap } from './resources';
@@ -45,9 +45,26 @@ const CANCELS = {
   jump: { instant: 'instantJump', partial: 'partialJump', full: 'jump' }
 } as const satisfies Record<string, Record<string, PressStyle>>;
 
-/** Every press of a run's first 2 minutes, and how long they take in real seconds. */
-function pressesOf(rows: any[]): { presses: Press[]; seconds: number; field: DifficultyRun['field'] } {
+// Real seconds and the game time there, in order; straight lines between.
+type Clock = Array<{ real: number; game: number }>;
+
+function gameTimeAt(clock: Clock, real: number): number {
+  const next = clock.findIndex(point => point.real > real);
+  if (next === 0 || clock.length === 0) return clock[0]?.game ?? real;
+  if (next === -1) return clock[clock.length - 1].game + real - clock[clock.length - 1].real;
+  const [a, b] = [clock[next - 1], clock[next]];
+  return a.game + ((real - a.real) / (b.real - a.real)) * (b.game - a.game);
+}
+
+/** Every press of a run's first 2 minutes, how long they take in real seconds, and the game clock over them. */
+function pressesOf(rows: any[]): { presses: Press[]; seconds: number; field: DifficultyRun['field']; clock: Clock } {
   const presses: Press[] = [];
+  const clock: Clock = [];
+  // Skips points overlapping moves already passed.
+  const addToClock = (real: number, game: number) => {
+    const last = clock[clock.length - 1];
+    if (!last || (real > last.real && game >= last.game)) clock.push({ real, game });
+  };
   const field: DifficultyRun['field'] = [];
   // Per unit: last row, real time it left the field, moves since its Concerto filled.
   const lastRow: Record<string, any> = {};
@@ -70,7 +87,15 @@ function pressesOf(rows: any[]): { presses: Press[]; seconds: number; field: Dif
       presses.push({ t, style: 'parallel', unit, action });
       continue;
     }
-    if (prev?.unit !== unit) field.push({ t, unit });
+    const game = framesToSeconds(row.gameTimeStart);
+    addToClock(t, game);
+    const frozen = (row.duration || 0) - (row.gameTimePassed ?? row.duration ?? 0);
+    if (frozen > 0) {
+      const freezeAt = framesToSeconds(row.freezeStart || 0);
+      addToClock(t + freezeAt, game + freezeAt);
+      addToClock(t + freezeAt + framesToSeconds(toFrames(frozen)), game + freezeAt);
+    }
+    if (prev?.unit !== unit) field.push({ t: game, unit });
     if (prev && prev.unit !== unit) leftAt[prev.unit] = t;
     // The swap itself: pressed as the Intro.
     if (isCast(row, 'Outro')) {
@@ -119,7 +144,7 @@ function pressesOf(rows: any[]): { presses: Press[]; seconds: number; field: Dif
     lastRow[unit] = row;
     prev = row;
   }
-  return { presses, seconds, field };
+  return { presses, seconds, field, clock };
 }
 
 // Points per press, with the bonus for fast ones.
@@ -171,6 +196,19 @@ function peakZoneOf(line: number[]): { start: number; end: number } {
   return { start: Math.min(center(start), top * step), end: Math.max(center(end), top * step + window) };
 }
 
+// The line over game time. Windows centered in one cutscene share a moment: the hardest counts.
+function gameLineOf(line: number[], clock: Clock): DifficultyRun['line'] {
+  const out: DifficultyRun['line'] = [];
+  line.forEach((v, i) => {
+    const real = i * DIFFICULTY.step + DIFFICULTY.window / 2;
+    const point = { t: gameTimeAt(clock, real), real, score: stretchScore(v) };
+    const last = out[out.length - 1];
+    if (!last || point.t > last.t) out.push(point);
+    else if (point.score > last.score) out[out.length - 1] = { ...point, t: last.t };
+  });
+  return out;
+}
+
 // Distinct 3-move strings: how much there is to memorize.
 function stringCount(presses: Press[]): number {
   const moves = presses.flatMap(p => (p.action ? [p.action] : []));
@@ -182,19 +220,20 @@ const stretchScore = (pointsPerSecond: number): number => (pointsPerSecond / DIF
 
 /** Difficulty of a 2-minute run, before the DPS lost to slower reactions (difficultyStars). */
 export function rateRun(rows: any[]): DifficultyRun {
-  const { presses, seconds, field } = pressesOf(rows);
+  const { presses, seconds, field, clock } = pressesOf(rows);
   const line = lineOf(presses, pointsOf(presses), seconds);
   const peak = mean([...line].sort((a, b) => b - a).slice(0, peakLength(line)));
   const { average, peak: middlingPeak, strings } = DIFFICULTY_REFERENCE;
+  const zone = peakZoneOf(line);
   const pace = (1 - DIFFICULTY.peakWeight) * (averageOf(line) / average) + DIFFICULTY.peakWeight * (peak / middlingPeak);
   return {
     score: pace * (stringCount(presses) / strings) ** DIFFICULTY.variety,
     peakScore: stretchScore(peak),
-    seconds,
-    line: line.map((v, i) => ({ t: i * DIFFICULTY.step + DIFFICULTY.window / 2, score: stretchScore(v) })),
-    peakZone: peakZoneOf(line),
+    seconds: Math.min(gameTimeAt(clock, seconds), framesToSeconds(TWO_MIN)),
+    line: gameLineOf(line, clock),
+    peakZone: { start: gameTimeAt(clock, zone.start), end: gameTimeAt(clock, zone.end) },
     field,
-    presses: presses.map(({ t, style }) => ({ t, style }))
+    presses: presses.map(({ t, style }) => ({ real: t, style }))
   };
 }
 

@@ -85,14 +85,25 @@ export interface DifficultyScore {
   peakScore: number;
 }
 
-/** A rated run with what its chart shows. Times are real seconds: cutscenes count. */
+/** A part of the 2-minute run, from `t` (game seconds) to the next one's. */
+export interface RunPhase {
+  t: number;
+  // Opener, First Loop, Loop N or Ending.
+  label: string;
+  // Numbered when the loop has several.
+  subLoop?: number;
+}
+
+/** A rated run with what its chart shows. `t`, `seconds` and the zone are game time; `real` counts cutscenes too. */
 export interface DifficultyRun extends DifficultyScore {
   seconds: number;
-  line: Array<{ t: number; score: number }>;
+  line: Array<{ t: number; real: number; score: number }>;
   peakZone: { start: number; end: number };
   // Who takes the field, when.
   field: Array<{ t: number; unit: string }>;
-  presses: Array<{ t: number; style: PressStyle }>;
+  presses: Array<{ real: number; style: PressStyle }>;
+  // None without a loop.
+  phases?: RunPhase[];
 }
 
 /** A ranked rotation's rating. */

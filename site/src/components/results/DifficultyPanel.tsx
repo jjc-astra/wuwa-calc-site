@@ -12,39 +12,56 @@ import { formatSecondsAsClock } from '../../utils/Frames';
 import { escapeHtml, tip, TooltipManager } from '../../utils/Common';
 
 const DEFAULT_WIDTH = 440;
-const HEIGHT = 130;
-const PAD = { top: 20, right: 10, bottom: 20, left: 26 };
+const HEIGHT = 144;
+const PAD = { top: 34, right: 10, bottom: 20, left: 26 };
 const TICK_SECONDS = [30, 60];
 const MIN_TICK_GAP = 34;
 // Half the peak label's width, to keep it on the chart.
 const PEAK_LABEL_HALF = 14;
+const PHASE_LABEL_Y = 10;
+// Rough width of a label character, to drop labels that don't fit.
+const LABEL_CHAR_WIDTH = 6.2;
 const TOOLTIP_PRESSES = 3;
 // Easy rotations keep at least this much headroom, so they don't look hard.
 const MIN_TOP_STARS = 3;
 
+// The run's parts, each with its end and the names to try above it, longest first.
+const partsOf = ({ phases = [], seconds }: DifficultyRun): Array<{ start: number; end: number; isSubLoop: boolean; names: string[] }> =>
+  phases.map(({ t, label, subLoop = 1 }, i) => ({
+    start: t,
+    end: phases[i + 1]?.t ?? seconds,
+    isSubLoop: subLoop > 1,
+    names: subLoop > 1 ? [`Sub-loop ${subLoop}`, `Sub ${subLoop}`] : [label, label.replace('Loop ', '').replace(' Loop', '')]
+  }));
+
+const phaseName = ({ phases = [] }: DifficultyRun, t: number): string => {
+  const phase = phases.findLast(p => p.t <= t);
+  return phase ? ` · ${phase.label}${phase.subLoop ? `, Sub-loop ${phase.subLoop}` : ''}` : '';
+};
+
 const unitAt = (field: DifficultyRun['field'], t: number): string => field.findLast(entry => entry.t <= t)?.unit ?? field[0]?.unit ?? '';
 
-interface Point { t: number; stars: number }
+interface Point { t: number; real: number; stars: number }
 
-function starsAt(points: Point[], t: number): number {
+function pointAt(points: Point[], t: number): Point {
   const next = points.findIndex(p => p.t >= t);
-  if (next <= 0) return points[next === 0 ? 0 : points.length - 1]?.stars ?? 0;
+  if (next <= 0) return { ...points[next === 0 ? 0 : points.length - 1], t };
   const [a, b] = [points[next - 1], points[next]];
-  return a.stars + ((t - a.t) / (b.t - a.t)) * (b.stars - a.stars);
+  const share = (t - a.t) / (b.t - a.t);
+  return { t, real: a.real + share * (b.real - a.real), stars: a.stars + share * (b.stars - a.stars) };
 }
 
 // The line cut where the field changes hands.
 const piecesOf = (points: Point[], { field, seconds }: DifficultyRun): Array<{ unit: string; points: Point[] }> =>
   field.map(({ t, unit }, i) => {
     const end = field[i + 1]?.t ?? seconds;
-    const edge = (at: number): Point => ({ t: at, stars: starsAt(points, at) });
-    return { unit, points: [edge(t), ...points.filter(p => p.t > t && p.t < end), edge(end)] };
+    return { unit, points: [pointAt(points, t), ...points.filter(p => p.t > t && p.t < end), pointAt(points, end)] };
   });
 
-// The presses that count most in the window around `t`.
-function hardestPresses({ presses }: DifficultyRun, t: number): Array<{ style: PressStyle; count: number }> {
+// The presses that count most in the window around `real`.
+function hardestPresses({ presses }: DifficultyRun, real: number): Array<{ style: PressStyle; count: number }> {
   const counts = new Map<PressStyle, number>();
-  presses.filter(p => Math.abs(p.t - t) <= DIFFICULTY.window / 2).forEach(p => counts.set(p.style, (counts.get(p.style) ?? 0) + 1));
+  presses.filter(p => Math.abs(p.real - real) <= DIFFICULTY.window / 2).forEach(p => counts.set(p.style, (counts.get(p.style) ?? 0) + 1));
   return [...counts].map(([style, count]) => ({ style, count }))
     .sort((a, b) => PRESS_STYLES[b.style].points * b.count - PRESS_STYLES[a.style].points * a.count)
     .slice(0, TOOLTIP_PRESSES);
@@ -54,7 +71,7 @@ const DifficultyChart: React.FC<{ run: DifficultyRun }> = ({ run }) => {
   const svgRef = useRef<SVGSVGElement>(null);
   const width = useChartWidth(svgRef, DEFAULT_WIDTH, true);
   const [hoverT, setHoverT] = useState<number | null>(null);
-  const points = useMemo(() => run.line.map(({ t, score }) => ({ t, stars: starsOf(score) })), [run]);
+  const points = useMemo(() => run.line.map(({ t, real, score }) => ({ t, real, stars: starsOf(score) })), [run]);
   const pieces = useMemo(() => piecesOf(points, run), [points, run]);
   useEffect(() => () => TooltipManager.hide(), []);
 
@@ -70,11 +87,12 @@ const DifficultyChart: React.FC<{ run: DifficultyRun }> = ({ run }) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const t = Math.min(run.seconds, Math.max(0, (((e.clientX - rect.left) * (width / rect.width) - PAD.left) / (width - PAD.left - PAD.right)) * run.seconds));
     const unit = unitAt(run.field, t);
+    const { real, stars } = pointAt(points, t);
     setHoverT(t);
     TooltipManager.showAtPoint(e.clientX, e.clientY,
-      `<div class="dmg-time-tooltip-time">${formatSecondsAsClock(t)}</div>`
-      + `<div class="dmg-time-tooltip-row"><span class="dmg-time-tooltip-key" style="background:${colorForProvider(unit)}"></span><span class="tooltip-val">${formatStars(starsAt(points, t))}</span> <span class="text-dim">${escapeHtml(unit)}</span></div>`
-      + hardestPresses(run, t).map(({ style, count }) => `<div class="text-dim">${count}× ${PRESS_STYLES[style].label}</div>`).join(''));
+      `<div class="dmg-time-tooltip-time">${formatSecondsAsClock(t)}${phaseName(run, t)}</div>`
+      + `<div class="dmg-time-tooltip-row"><span class="dmg-time-tooltip-key" style="background:${colorForProvider(unit)}"></span><span class="tooltip-val">${formatStars(stars)}</span> <span class="text-dim">${escapeHtml(unit)}</span></div>`
+      + hardestPresses(run, real).map(({ style, count }) => `<div class="text-dim">${count}× ${PRESS_STYLES[style].label}</div>`).join(''));
   };
   const handleLeave = () => { setHoverT(null); TooltipManager.hide(); };
 
@@ -91,6 +109,15 @@ const DifficultyChart: React.FC<{ run: DifficultyRun }> = ({ run }) => {
       ))}
       <rect x={x(start)} width={Math.max(2, x(end) - x(start))} y={PAD.top} height={HEIGHT - PAD.top - PAD.bottom} className="difficulty-peak-zone" />
       <text x={peakX} y={PAD.top - 7} textAnchor="middle" className="difficulty-peak-label">Peak</text>
+      {partsOf(run).map(({ start: from, end: to, isSubLoop, names }) => {
+        const name = names.find(text => text.length * LABEL_CHAR_WIDTH < x(to) - x(from));
+        return (
+          <g key={from}>
+            {from > 0 && <line x1={x(from)} x2={x(from)} y1={PHASE_LABEL_Y - 8} y2={HEIGHT - PAD.bottom} className={`difficulty-split ${isSubLoop ? 'is-sub-loop' : ''}`} />}
+            {name && <text x={x((from + to) / 2)} y={PHASE_LABEL_Y} textAnchor="middle" className="dmg-time-axis-label">{name}</text>}
+          </g>
+        );
+      })}
       {pieces.map((piece, i) => (
         <polyline key={i} points={piece.points.map(p => `${x(p.t).toFixed(1)},${y(p.stars).toFixed(1)}`).join(' ')} className="dmg-time-line" fill="none" stroke={colorForProvider(piece.unit)} />
       ))}
@@ -111,7 +138,7 @@ export const DifficultyPanel: React.FC<{ ranked?: RankedDifficulty }> = ({ ranke
   return (
     <div className={`results-card ${isStale ? 'is-stale' : ''}`}>
       <div className="results-card-header">
-        <span {...tip('How hard the buttons are to press and how fast they come, in real time: cutscenes count as a breather')}>Difficulty</span>
+        <span {...tip('How hard the buttons are to press and how fast they come, in real time: cutscenes count as a breather. The graph shows game time, like the timeline.')}>Difficulty</span>
       </div>
       <div className="difficulty-panel">
         <div className="difficulty-summary">

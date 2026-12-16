@@ -22,7 +22,8 @@ import type {
   RotationSummary,
   EnergyRequirement,
   DpsWindowKey,
-  ContributionForWindow
+  ContributionForWindow,
+  RunPhase
 } from '../types/results';
 
 // Loops sampled for Avg Loop.
@@ -49,8 +50,9 @@ function hitLabel(h: RotationHit): string {
 const hitMove = (h: RotationHit): string | undefined => h.config.actionId ?? h.config.moveName;
 
 // One simulated run with loop and sub-loop end times (null without a loop).
-// endingStart: when its Ending Rotation starts, if it has one.
-interface SimRun { evaluatedRows: any[]; loopEnds: LoopEnds; cycleEnds: LoopEnds; cyclesPerLoop: number; endingStart?: Frames }
+// - partialEnds: end times of sub-loops played after the last whole loop, before the Ending Rotation
+// - endingStart: when its Ending Rotation starts, if it has one
+interface SimRun { evaluatedRows: any[]; loopEnds: LoopEnds; cycleEnds: LoopEnds; cyclesPerLoop: number; partialEnds?: Frames[]; endingStart?: Frames }
 
 // Simulates opener + N loops.
 // - loop: opener and loop windows (>= AVG_LOOP_REPS reps)
@@ -86,8 +88,8 @@ function buildExtendedTimeline(
 
   const bounds = loopCycleBounds(loopTemplate, team[0]?.character);
   // Rep ends are read from the run; reps can differ in length.
-  // `tail`: Ending Rotation and any partial loop before it.
-  const simulate = (reps: number, tail: any[]): SimRun => {
+  // `tail`: Ending Rotation and any partial loop (its first `partialRows`) before it.
+  const simulate = (reps: number, tail: any[], partialRows = 0): SimRun => {
     const content = repeatLoop(openerRows, loopTemplate, reps, tail);
     // Reuse the Ending Rotation preview's run if it matches.
     const previewRun = shared?.run;
@@ -100,7 +102,8 @@ function buildExtendedTimeline(
       evaluatedRows,
       loopEnds: repIndices.map(rep => endOfRow(rep, loopTemplate.length)),
       cycleEnds: repIndices.flatMap(rep => bounds.map(bound => endOfRow(rep, bound))),
-      cyclesPerLoop: bounds.length
+      cyclesPerLoop: bounds.length,
+      partialEnds: bounds.filter(bound => bound <= partialRows).map(bound => endOfRow(reps, bound))
     };
   };
 
@@ -110,7 +113,7 @@ function buildExtendedTimeline(
   }
 
   const { reps, partialRows } = endingPlacement(openerRows, loopTemplate, team[0]?.character, endRotationStartsEarlier);
-  const twoMin = simulate(reps, [...loopTemplate.slice(0, partialRows), ...endingRows]);
+  const twoMin = simulate(reps, [...loopTemplate.slice(0, partialRows), ...endingRows], partialRows);
   const twoMinRows = twoMin.evaluatedRows.filter(r => r && r.unit);
   twoMin.endingStart = toFrames(rowGameEnd(twoMinRows[twoMinRows.length - endingRows.length - 1]));
   const loop = reps >= AVG_LOOP_REPS ? twoMin : simulate(AVG_LOOP_REPS, []);
@@ -635,6 +638,23 @@ function buildEnergyRequirements(
   return out;
 }
 
+// The 2-minute run's parts, in order; empty without a loop.
+function phasesOf({ openerEndTime, loopStartTime, twoMin }: Simulated): RunPhase[] {
+  const { cycleEnds, cyclesPerLoop, partialEnds = [], endingStart } = twoMin;
+  if (!cycleEnds) return [];
+  // Each sub-loop starts where the last ended; the final end starts the Ending Rotation, if any.
+  const starts = [loopStartTime, ...cycleEnds, ...partialEnds].slice(0, -1);
+  const phases = [
+    { t: toFrames(0), label: 'Opener' },
+    ...(openerEndTime < loopStartTime ? [{ t: openerEndTime, label: 'First Loop' }] : []),
+    ...starts.map((t, i) => ({
+      t, label: `Loop ${Math.floor(i / cyclesPerLoop) + 1}`, ...(cyclesPerLoop > 1 && { subLoop: (i % cyclesPerLoop) + 1 })
+    })),
+    ...(endingStart !== undefined ? [{ t: endingStart, label: 'Ending' }] : [])
+  ];
+  return phases.filter(({ t }) => t < TWO_MIN).map(phase => ({ ...phase, t: framesToSeconds(phase.t) }));
+}
+
 const substatWorthOf = (sim: ReturnType<typeof simulateHits>, team: TeamSlot[]) =>
   buildSubstatWorth(substatWorthSample(sim.twoMin.hits, sim.loopStartTime, sim.twoMin.loopEnds), team);
 
@@ -653,6 +673,6 @@ export function buildRotationResults(args: Readonly<ResultsArgs>, { withSubstatW
     contribution: buildAllContribution(sim),
     substatWorth: withSubstatWorth ? substatWorthOf(sim, team) : null,
     energyRequirements: energyRequirementsOf(sim, team, options),
-    difficulty: rateRun(sim.twoMin.evaluatedRows)
+    difficulty: { ...rateRun(sim.twoMin.evaluatedRows), phases: phasesOf(sim) }
   };
 }

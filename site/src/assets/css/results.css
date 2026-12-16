@@ -310,7 +310,9 @@
 .difficulty-summary { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); flex-shrink: 0; font-size: 0.75rem; }
 .difficulty-summary .difficulty-stars { font-size: 1rem; }
 .difficulty-value { font-size: 2rem; font-weight: bold; line-height: 1; color: var(--text-main); font-variant-numeric: tabular-nums; }
-.difficulty-chart { flex: 1; min-width: 0; height: 8.125rem; }
+.difficulty-chart { flex: 1; min-width: 0; height: 9rem; }
+.difficulty-split { stroke: rgba(255, 255, 255, 0.35); stroke-width: 1; }
+.difficulty-split.is-sub-loop { stroke: rgba(255, 255, 255, 0.22); stroke-dasharray: 3 3; }
 .difficulty-peak-zone { fill: var(--accent-strong); stroke: var(--accent-underline); }
 .difficulty-peak-label { fill: var(--accent-light); font-size: 11px; font-weight: bold; }
 
