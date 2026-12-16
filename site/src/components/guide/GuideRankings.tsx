@@ -28,7 +28,7 @@ export const GuideRankings: React.FC<GuideRankingsProps> = ({ unit, entries, bas
   const [filters, setFilters] = useState<RankingFilters>({ ...DEFAULT_RANKING_FILTERS, show: 'all' });
   const [shown, setShown] = useState(PAGE_SIZE);
 
-  const tags = useMemo(() => [unit], [unit]);
+  const tags = useMemo(() => [{ character: unit, slot: null }], [unit]);
   const list = useRankedList(entries, filters, tags, activeTab);
   const { visible } = list;
   const dpsField = dpsFieldOf(windowOfTab(activeTab));

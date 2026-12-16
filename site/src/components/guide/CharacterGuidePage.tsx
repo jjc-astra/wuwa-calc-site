@@ -214,7 +214,7 @@ const GuideContent: React.FC<GuideContentProps> = ({ character, entries, guideEn
   };
 
   const openRankings = () => {
-    useRankingsStore.setState({ searchTags: [character], page: 1 });
+    useRankingsStore.setState({ searchTags: [{ character, slot: null }], page: 1 });
     goTo(viewPath('rankings'));
   };
 

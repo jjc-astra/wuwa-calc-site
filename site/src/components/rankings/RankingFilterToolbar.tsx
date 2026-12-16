@@ -4,6 +4,7 @@ import type { RangeValue } from '../common/RangeSlider';
 import { SegmentedToggle, SegmentedMultiToggle } from '../common/SegmentedToggle';
 import { ELEMENT_COLORS } from '../../utils/Common';
 import { colorForLabel } from '../results/chartPalette';
+import { ROLE_LABELS } from '../../data/rankingRoles';
 import { ROTATION_TYPE_OPTIONS } from '../../data/rotationTypes';
 import type { SavedRotationType } from '../../data/rotationTypes';
 import { MAX_STARS } from '../../data/difficulty';
@@ -49,8 +50,6 @@ export const DEFAULT_RANKING_FILTERS: RankingFilters = {
   elements: [...RANKING_ELEMENTS],
   dmgCategories: [...RANKING_DMG_CATEGORIES]
 };
-
-const SLOT_LABELS = ['Main DPS', 'Sub DPS', 'Support'];
 
 interface DmgTypeColumnProps<T extends string> {
   title: string;
@@ -107,7 +106,7 @@ export const SequenceRangeFilters: React.FC<RankingFilterToolbarProps> = ({ filt
 
   return (
     <>
-      {SLOT_LABELS.map((label, i) => (
+      {ROLE_LABELS.map((label, i) => (
         <div key={label} className="ranking-seq-row">
           <span className="ranking-seq-row-label caps-label">{label}</span>
           <RangeSlider min={0} max={6} value={filters.sequenceRanges[i]} onChange={v => updateSeq(i, v)} />

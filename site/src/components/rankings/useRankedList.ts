@@ -1,7 +1,7 @@
 // Filtered Rankings entries, with R0 slots recalculated on their standard weapon.
 import { useEffect, useMemo, useReducer } from 'react';
 import { filterRankingEntries, entryKey } from '../../store/useRankingsStore';
-import type { RankingEntry, RankingPin } from '../../store/useRankingsStore';
+import type { RankingEntry, RankingPin, RankingSearchTag } from '../../store/useRankingsStore';
 import type { RankingFilters } from './RankingFilterToolbar';
 import { DataLoader } from '../../utils/DataLoader';
 import { CHARACTER_DEFAULTS } from '../../data/db';
@@ -61,9 +61,9 @@ export interface RankedList {
 
 const NO_PINS: RankingPin[] = [];
 
-/** `tags`: characters the team must have. `pins` resolve regardless of filters. */
+/** `tags`: see matchesTags. `pins` resolve regardless of filters. */
 export function useRankedList(
-  entries: RankingEntry[], filters: RankingFilters, tags: string[], activeTab: RankingTab, pins: RankingPin[] = NO_PINS
+  entries: RankingEntry[], filters: RankingFilters, tags: RankingSearchTag[], activeTab: RankingTab, pins: RankingPin[] = NO_PINS
 ): RankedList {
   const [version, bump] = useReducer((n: number) => n + 1, 0);
 

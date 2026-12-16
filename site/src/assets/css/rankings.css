@@ -62,6 +62,12 @@
     color: color-mix(in srgb, var(--char-theme-raw, var(--accent)) 45%, white);
 }
 .tag-search .type-tag .avatar-sm { width: 1.25rem; height: 1.25rem; flex-shrink: 0; }
+.tag-search-role {
+    padding: 0 0 0 var(--space-2);
+    background: none; border: none; border-left: 1px solid color-mix(in srgb, currentColor 35%, transparent); border-radius: 0;
+    color: inherit; font-size: inherit; font-weight: normal; text-transform: none; letter-spacing: normal; cursor: pointer;
+}
+.tag-search-role .dropdown-chevron { width: 0.6rem; height: 0.6rem; color: inherit; opacity: 0.7; }
 .tag-search-clear { padding: 0 var(--space-1); background: none; border: none; color: var(--text-dim); font-size: var(--font-secondary); cursor: pointer; }
 .tag-search-clear:hover { color: var(--accent); }
 .rankings-search-input:focus { border-color: var(--accent); }

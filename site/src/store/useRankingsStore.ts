@@ -22,6 +22,13 @@ export type RankingEntry = RankingIndexEntry & {
 // A rotation kept at the top of Rankings, as it was pinned.
 export interface RankingPin { id: string; r0Slots: number[] }
 
+/** A searched character, and the slot they must fill (null: any). */
+export interface RankingSearchTag { character: string; slot: number | null }
+
+/** Whether the team has every tagged character, each in the slot asked for. */
+export const matchesTags = (entry: RankingEntry, tags: RankingSearchTag[]): boolean =>
+  tags.every(({ character, slot }) => (slot === null ? entry.characters.includes(character) : entry.characters[slot] === character));
+
 /** Tells an entry's R0 variants apart. */
 export const entryKey = ({ id, r0Slots = [] }: { id: string; r0Slots?: number[] }): string => (r0Slots.length > 0 ? `${id}#r0=${r0Slots.join('')}` : id);
 
@@ -33,11 +40,11 @@ const GROUP_KEYS: Record<Exclude<RankingShow, 'all'>, (entry: RankingEntry) => s
   metaTeam: entry => entry.characters[0]
 };
 
-/** Filters, best-per-group dedupe, then the tab's value, highest first. `tags`: characters the team must have. */
+/** Filters, best-per-group dedupe, then the tab's value, highest first. `tags`: see matchesTags. */
 export function filterRankingEntries(
   entries: RankingEntry[],
   filters: RankingFilters,
-  tags: string[],
+  tags: RankingSearchTag[],
   activeTab: RankingTab
 ): RankingEntry[] {
   const dpsOf = (entry: RankingEntry) => entry.dpsStats[dpsFieldOf(windowOfTab(activeTab))] ?? 0;
@@ -63,7 +70,7 @@ export function filterRankingEntries(
     const issueTags = entry.tags ?? [];
     const group = issueTags.includes('legacy') ? 'legacy' : issueTags.includes('experimental') ? 'experimental' : 'clean';
     if (!filters.tagGroups.includes(group)) return false;
-    if (!tags.every(tag => entry.characters.includes(tag))) return false;
+    if (!matchesTags(entry, tags)) return false;
     const { element, category } = entry.majority;
     if (elementFilterActive && (!element || !filters.elements.includes(element as RankingElement))) return false;
     if (categoryFilterActive && (!category || !filters.dmgCategories.includes(category as RankingDmgCategory))) return false;
@@ -95,11 +102,11 @@ interface RankingsState {
 
   // Persisted.
   activeTab: RankingTab;
-  searchTags: string[];
+  searchTags: RankingSearchTag[];
   pins: RankingPin[];
   filters: RankingFilters;
   setActiveTab: (tab: RankingTab) => void;
-  setSearchTags: (searchTags: string[]) => void;
+  setSearchTags: (searchTags: RankingSearchTag[]) => void;
   togglePin: (entry: RankingEntry) => void;
   // Default search, filters and window; pins stay.
   resetView: () => void;
@@ -177,6 +184,8 @@ export const useRankingsStore = create<RankingsState>()(
         return {
           ...currentState,
           ...persisted,
+          // Saved as plain names before they had a slot.
+          searchTags: (persisted.searchTags ?? []).map((tag: RankingSearchTag | string) => (typeof tag === 'string' ? { character: tag, slot: null } : tag)),
           filters: {
             ...currentState.filters,
             ...(persisted.filters || {}),
