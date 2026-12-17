@@ -40,14 +40,14 @@
 .landing-start-item p { margin: var(--space-1) 0 0; color: var(--text-dim); font-size: 0.8rem; line-height: 1.4; }
 
 /* Shared by everything on the page that opens another. */
-.landing-news-item, .landing-team, .landing-new-card {
+.landing-news-item, .landing-team {
     background: var(--surface-card);
     border: 1px solid var(--border);
     border-radius: 0.5rem;
     text-decoration: none;
     transition: border-color 0.2s, transform 0.2s, box-shadow 0.2s;
 }
-:is(a.landing-news-item, .landing-team, .landing-new-card):hover {
+:is(a.landing-news-item, .landing-team):hover {
     border-color: var(--char-theme-raw, var(--accent));
     transform: translateY(-2px);
     box-shadow: 0 0.375rem 1rem rgba(0, 0, 0, 0.35);
@@ -61,30 +61,7 @@
 /* --- New characters --- */
 .landing-new { flex: 1 1 auto; max-height: 32rem; }
 .landing-new-grid { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-5); }
-.landing-new-card {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    background: color-mix(in srgb, var(--char-theme-raw) 16%, var(--bg-well));
-    border-color: color-mix(in srgb, var(--char-theme-raw) 45%, var(--border));
-}
-.landing-new-card:hover { box-shadow: 0 0.5rem 1.75rem color-mix(in srgb, var(--char-theme-raw) 30%, transparent); }
-.landing-new-art {
-    flex: 1 0 auto;
-    width: 100%;
-    height: auto;
-    min-height: 9rem;
-    border: none;
-    border-radius: 0;
-    background: none;
-    font-size: 3rem;
-    mask-image: linear-gradient(to bottom, black 60%, transparent);
-    transition: transform 0.4s;
-}
-/* Faces sit high. */
-.landing-new-art .avatar-img { object-position: 50% 25%; }
-.landing-new-card:hover .landing-new-art { transform: scale(1.05); }
+.landing-new-art { flex: 1 0 auto; min-height: 9rem; }
 .landing-new-tag { position: absolute; top: var(--space-4); left: var(--space-4); background: var(--accent); color: var(--bg-deep); }
 .landing-new-text { position: relative; display: flex; flex-direction: column; gap: var(--space-1); margin-top: -2.25rem; padding: 0 1rem 1rem; color: var(--text-main); font-size: 0.8rem; }
 .landing-new-text h3 { margin: 0; font-size: 1.4rem; text-shadow: 0 1px 0.5rem var(--overlay-b6); }
@@ -149,11 +126,12 @@
     .landing-main { gap: 1rem; }
     .landing-start-item { padding-top: var(--space-3); padding-bottom: var(--space-3); }
     .landing-start-item p { margin-top: 0; }
+    .landing-news-item { padding-top: var(--space-3); padding-bottom: var(--space-3); }
 }
-/* Three columns would cut team names: what's new moves below. */
-@media (max-width: 1300px) {
+/* What's new moves below. Short windows keep three columns, to fit, until those would cut team names. */
+@media (max-width: 1500px) and (min-height: 780px), (max-width: 1300px) {
     .landing-page { grid-template: "hero main" auto "start main" auto "faq main" 1fr "news news" auto / 26rem minmax(0, 1fr); }
-    .landing-news { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .landing-news { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 /* One column: scrolls, so the cards keep their shape. */
 @media (max-width: 1000px) {

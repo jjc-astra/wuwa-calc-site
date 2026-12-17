@@ -9,65 +9,10 @@
 .builder-view .category-group-name { width: 17.5rem; }
 
 /* --- Grid View --- */
-.char-grid-card {
-    display: flex;
-    flex-direction: column;
-    background: var(--bg-well);
-    border-radius: 0.375rem;
-    cursor: pointer;
-    transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), filter 0.2s;
-    box-shadow: 0 0.25rem 0.375rem rgba(0, 0, 0, 0.3);
-    position: relative;
-}
-
-.char-grid-card:hover {
-    transform: translateY(-0.25rem);
-    filter: brightness(1.15);
-    box-shadow: 0 0.5rem 0.75rem rgba(0, 0, 0, 0.5);
-}
-
-.char-grid-card.is-unimplemented {
-    filter: grayscale(0.85) brightness(0.7);
-}
-.char-grid-card.is-unimplemented:hover {
-    filter: grayscale(0.6) brightness(0.85);
-}
-
-.char-icon {
-    width: 100%;
-    aspect-ratio: 1 / 1.15;
-    border-radius: 0.375rem 0.375rem 0 0;
-    background: var(--bg-panel);
-    position: relative;
-    overflow: hidden;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 2.5rem;
-    font-weight: bold;
-    color: var(--text-dim);
-    border-bottom: 0.1875rem solid var(--accent);
-}
-
-.char-grid-img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    position: absolute;
-    top: 0;
-    left: 0;
-    transition: opacity 0.2s;
-}
-
-.char-fallback {
-    position: relative;
-    z-index: 1;
-}
-
 .char-grid-dirty-badge {
     position: absolute;
-    top: -0.375rem;
-    right: -0.375rem;
+    top: 0.25rem;
+    right: 0.25rem;
     z-index: 3;
     width: 1.25rem;
     height: 1.25rem;
@@ -91,36 +36,6 @@
     stroke: var(--bg-dark);
     stroke-width: 2.25;
     stroke-linecap: round;
-}
-
-.char-name-label {
-    width: 100%;
-    text-align: center;
-    font-size: 0.7rem;
-    font-weight: bold;
-    color: var(--text-main);
-    padding: var(--space-2) var(--space-1);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.echo-set-icon {
-    border-radius: 0.375rem 0.375rem 0 0 !important;
-    background: transparent !important;
-    aspect-ratio: 1 / 1 !important;
-    padding: var(--space-2);
-}
-.echo-set-icon .char-grid-img {
-    object-fit: contain !important;
-}
-
-/* --- Rarity Colors --- */
-.rarity-5 { border-bottom: 0.3125rem solid var(--warning); }
-.rarity-4 { border-bottom: 0.3125rem solid #b873f9; }
-.rarity-none {
-    border-bottom: none !important;
-    border-radius: 0.375rem !important;
 }
 
 /* --- Editor Split Pane --- */
@@ -629,12 +544,7 @@
     flex-shrink: 0;
     width: 8.125rem;
 }
-.builder-view .base-stats-icon {
-    width: 8.125rem;
-    height: auto;
-    flex-shrink: 0;
-    margin: 0;
-}
+.builder-view .base-stats-icon { width: 8.125rem; flex-shrink: 0; }
 .builder-view .base-stats-mode-panel {
     display: flex;
     flex-direction: column;

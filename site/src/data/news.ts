@@ -15,9 +15,13 @@ export interface NewsItem {
   rankingTab?: RankingTab;
 }
 
-export const MAX_NEWS = 6;
+export const MAX_NEWS = 8;
 
 export const NEWS: NewsItem[] = [
+  {
+    date: '2026-12-16', kind: 'improved', title: 'New card look', view: 'guide',
+    text: 'Characters, weapons and echoes have new cards, with each character in their own colors.'
+  },
   {
     date: '2026-12-16', kind: 'new', title: 'New home page',
     text: 'See the newest characters, the top teams and recent updates at a glance.'

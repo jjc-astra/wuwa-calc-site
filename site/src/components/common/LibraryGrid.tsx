@@ -1,7 +1,8 @@
 // Icon-grid library for the Builder and Character Guide.
 import React from 'react';
-import { CommonUtils, TooltipManager, tip } from '../../utils/Common';
-import { useImageStatus } from '../../hooks/useImageStatus';
+import { charThemeVars, TooltipManager, tip } from '../../utils/Common';
+import { DataLoader } from '../../utils/DataLoader';
+import { AvatarIcon } from './AvatarIcon';
 import { IMAGE_FOLDERS } from '../../data/db';
 import type { ImageFolder } from '../../data/db';
 
@@ -51,7 +52,7 @@ export const LibrarySection: React.FC<LibrarySectionProps> = ({ title, children 
       className="item-grid"
       style={{
         display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fill, minmax(5.3125rem, 1fr))',
+        gridTemplateColumns: 'repeat(auto-fill, minmax(6.25rem, 1fr))',
         gap: '0.75rem',
         marginTop: '0.75rem',
         width: '100%'
@@ -73,18 +74,15 @@ interface LibraryCardProps {
   badge?: React.ReactNode;
 }
 
+/** A small art card: just the name and, for units and weapons, the rarity bar. */
 export const LibraryCard: React.FC<LibraryCardProps> = ({ itemName, imgFolder, rarity = 5, dimmed = false, dimmedTooltip, onClick, badge }) => {
-  const iconPath = CommonUtils.getIconPath(itemName, imgFolder);
-  const { loaded: imgLoaded, errored: imgError, onLoad: onImgLoad, onError: onImgError } = useImageStatus(iconPath);
-
-  const hasRarityFrame = imgFolder === IMAGE_FOLDERS.CHARACTERS || imgFolder === IMAGE_FOLDERS.WEAPONS;
-  const rarityClass = hasRarityFrame ? `rarity-${rarity}` : 'rarity-none';
-  const iconClass = imgFolder === IMAGE_FOLDERS.ECHO_SETS || imgFolder === IMAGE_FOLDERS.SYSTEM ? 'char-icon echo-set-icon' : 'char-icon';
-  const fontSize = imgFolder === IMAGE_FOLDERS.CHARACTERS ? '0.8em' : '0.65em';
+  const isEmblem = imgFolder === IMAGE_FOLDERS.ECHO_SETS || imgFolder === IMAGE_FOLDERS.SYSTEM;
+  const hasRarity = imgFolder === IMAGE_FOLDERS.CHARACTERS || imgFolder === IMAGE_FOLDERS.WEAPONS;
 
   return (
     <div
-      className={`char-grid-card ${dimmed ? 'is-unimplemented' : ''}`}
+      className={`art-card is-small is-clickable ${isEmblem ? 'is-emblem' : ''} ${hasRarity ? `rarity-${rarity}` : ''} ${dimmed ? 'is-dimmed' : ''}`}
+      style={imgFolder === IMAGE_FOLDERS.CHARACTERS ? charThemeVars(DataLoader.characterDB[itemName]) as React.CSSProperties : undefined}
       onClick={() => {
         // Unmounting skips mouseleave.
         TooltipManager.hide();
@@ -92,34 +90,9 @@ export const LibraryCard: React.FC<LibraryCardProps> = ({ itemName, imgFolder, r
       }}
       {...(dimmed && dimmedTooltip ? tip(dimmedTooltip) : {})}
     >
+      <AvatarIcon name={itemName} folder={imgFolder} className="art-card-img" />
       {badge}
-      <div className={`${iconClass} ${rarityClass}`}>
-        {!imgError && (
-          <img
-            className={`char-grid-img ${imgLoaded ? 'opacity-1' : 'opacity-0'}`}
-            src={iconPath}
-            alt={itemName}
-            onLoad={onImgLoad}
-            onError={onImgError}
-          />
-        )}
-        {(!imgLoaded || imgError) && (
-          <span className="char-fallback">{itemName.charAt(0)}</span>
-        )}
-      </div>
-      <div
-        className="char-name-label"
-        style={{
-          fontSize,
-          lineHeight: 1.2,
-          whiteSpace: 'normal',
-          display: '-webkit-box',
-          WebkitLineClamp: 2,
-          WebkitBoxOrient: 'vertical'
-        }}
-      >
-        {itemName}
-      </div>
+      <span className="art-card-name">{itemName}</span>
     </div>
   );
 };

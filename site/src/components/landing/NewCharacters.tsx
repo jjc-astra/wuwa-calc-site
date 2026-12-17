@@ -18,8 +18,8 @@ export const NewCharacters: React.FC<{ entries: RankingEntry[] }> = ({ entries }
       const teams = entries.filter(entry => entry.characters.includes(name)).length;
       const roles = rolesOf({ character: name, slot: null }, entries, []).map(i => ROLE_LABELS[i]);
       return (
-        <RouteLink key={name} className="landing-new-card" href={guidePath(name)} onNavigate={() => goTo(guidePath(name))} style={charThemeVars(character) as React.CSSProperties}>
-          <AvatarIcon name={name} folder={IMAGE_FOLDERS.CHARACTERS} className="landing-new-art" />
+        <RouteLink key={name} className="art-card" href={guidePath(name)} onNavigate={() => goTo(guidePath(name))} style={charThemeVars(character) as React.CSSProperties}>
+          <AvatarIcon name={name} folder={IMAGE_FOLDERS.CHARACTERS} className="art-card-img landing-new-art" />
           <span className="landing-new-tag caps-tag pill-badge">New</span>
           <div className="landing-new-text">
             <h3>{name}</h3>

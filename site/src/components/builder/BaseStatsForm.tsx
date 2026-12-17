@@ -1,8 +1,8 @@
 import React from 'react';
-import { useImageStatus } from '../../hooks/useImageStatus';
 import { useBuilderStore } from '../../store/useBuilderStore';
 import { DataLoader } from '../../utils/DataLoader';
-import { CommonUtils } from '../../utils/Common';
+import { charThemeVars } from '../../utils/Common';
+import { AvatarIcon } from '../common/AvatarIcon';
 import { forteNameKey } from '../../utils/ForteNames';
 import { maxForteKey } from '../../utils/ResourceKeys';
 import { ELEMENTS } from '../../data/gameVocab';
@@ -16,9 +16,6 @@ export const BaseStatsForm: React.FC = () => {
   // Before the early returns (Rules of Hooks).
   const isChar = !!activeChar && !!DataLoader.characterDB[activeChar];
   const iconFolder = isChar ? IMAGE_FOLDERS.CHARACTERS : IMAGE_FOLDERS.WEAPONS;
-  const iconPath = activeChar ? CommonUtils.getIconPath(activeChar, iconFolder) : '';
-
-  const { loaded: imgLoaded, errored: imgError, onLoad: onImgLoad, onError: onImgError } = useImageStatus(iconPath);
 
   if (!activeChar) return null;
 
@@ -87,19 +84,12 @@ export const BaseStatsForm: React.FC = () => {
   return (
     <div className="base-card base-stats-card">
       <div className="base-stats-icon-col">
-        <div id="editor-char-icon" className={`char-icon rarity-${baseStats.rarity || 5} base-stats-icon`}>
-          {!imgError && (
-            <img
-              className={`char-grid-img ${imgLoaded ? 'opacity-1' : 'opacity-0'}`}
-              src={iconPath}
-              alt={activeChar}
-              onLoad={onImgLoad}
-              onError={onImgError}
-            />
-          )}
-          {(!imgLoaded || imgError) && (
-            <span className="char-fallback">{activeChar.charAt(0)}</span>
-          )}
+        <div
+          id="editor-char-icon"
+          className={`art-card is-small rarity-${baseStats.rarity || 5} base-stats-icon`}
+          style={isChar ? charThemeVars(DataLoader.characterDB[activeChar]) as React.CSSProperties : undefined}
+        >
+          <AvatarIcon name={activeChar} folder={iconFolder} className="art-card-img" />
         </div>
 
         {isChar && (
