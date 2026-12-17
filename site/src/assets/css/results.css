@@ -123,6 +123,7 @@
     top: 1px;
     transition: 0.15s;
 }
+.chrome-tabs-trailing { align-self: center; margin-left: auto; padding-bottom: var(--space-3); }
 .chrome-tab:hover { color: var(--text-main); background: var(--surface-lighten-strong); }
 .chrome-tab.is-active {
     background: color-mix(in srgb, black 20%, var(--bg-dark));

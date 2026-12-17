@@ -278,6 +278,34 @@
     .ranking-row-main { order: 1; flex-basis: 100%; }
 }
 
+/* --- Condensed: one line per row --- */
+.is-condensed, .is-condensed .ranking-pinned { gap: 0.1875rem; }
+.is-condensed .ranking-row { padding-top: 0.125rem; padding-bottom: 0.125rem; border-radius: 0.25rem; }
+/* Portrait and sequence only. */
+.is-condensed .preview-slot > :nth-child(n + 3), .is-condensed :is(.ranking-row-author-badge, .ranking-row-tag-experimental) { display: none; }
+/* Name, bar, badges; fixed ends line the bars up. */
+.is-condensed .ranking-row-main { flex-direction: row; align-items: center; gap: var(--space-4); }
+.is-condensed .ranking-row-label-line { display: contents; }
+.is-condensed .ranking-row-label { width: 16rem; flex-shrink: 0; font-size: 0.8rem; }
+.is-condensed .ranking-bar-track { order: 1; flex: 1; width: auto; min-width: 0; height: 1.25rem; }
+.is-condensed .ranking-row-badges { order: 2; min-width: 8rem; }
+.is-condensed .ranking-row-menu-btn { height: 1.5rem; }
+/* Narrower: the badge goes first, then the name, so the bar stays readable. */
+@container (max-width: 72rem) {
+    .is-condensed .ranking-row-badges { display: none; }
+}
+@container (max-width: 52rem) {
+    .is-condensed .ranking-row-main { order: 0; flex: 1 1 0; }
+    .is-condensed .ranking-row-icons { flex: none; }
+    .is-condensed .ranking-row-label { display: none; }
+}
+/* Phone: portraits only, with the bar on its own line. */
+@container (max-width: 30rem) {
+    .is-condensed .ranking-row-main { order: 1; flex-basis: 100%; }
+    .is-condensed .ranking-row-icons { flex: 1; }
+    .is-condensed .preview-slot > :nth-child(n + 2) { display: none; }
+}
+
 /* --- Type / Author Badges (.outline-badge) --- */
 .ranking-row-type-linear { color: color-mix(in srgb, #3987e5 70%, white); border-color: color-mix(in srgb, #3987e5 50%, var(--border)); }
 .ranking-row-type-optimized { color: color-mix(in srgb, #2fa889 70%, white); border-color: color-mix(in srgb, #2fa889 50%, var(--border)); }
@@ -365,14 +393,26 @@ a.ranking-row-menu-btn { width: 1.75rem; }
     white-space: nowrap;
     pointer-events: none;
 }
-.ranking-bar-pct.is-inside {
+.ranking-bar-pct {
     right: var(--space-3);
     color: #ffffff;
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 0.25rem rgba(0, 0, 0, 0.9);
 }
 .ranking-bar-pct.is-outside {
+    left: var(--fill-width);
+    right: auto;
     margin-left: var(--space-2);
     color: var(--text-dim);
+    text-shadow: none;
+}
+/* Narrow row: no room after the fill, so it goes inside too. */
+@container (max-width: 72rem) {
+    .ranking-row .ranking-bar-pct {
+        left: auto;
+        right: var(--space-3);
+        color: #ffffff;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 0.25rem rgba(0, 0, 0, 0.9);
+    }
 }
 
 /* --- Bar Hover Tooltip --- */
@@ -399,5 +439,6 @@ a.ranking-row-menu-btn { width: 1.75rem; }
         padding: var(--space-4);
     }
     .rankings-sidebar { width: 100%; }
+    .rankings-tab-panel .chrome-tabs { flex-wrap: wrap; }
     .range-slider { flex: 1; width: auto; }
 }

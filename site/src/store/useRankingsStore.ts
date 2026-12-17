@@ -112,11 +112,15 @@ interface RankingsState {
   activeTab: RankingTab;
   searchTags: RankingSearchTag[];
   pins: RankingPin[];
+  // One line per row.
+  condensed: boolean;
   filters: RankingFilters;
   setActiveTab: (tab: RankingTab) => void;
   setSearchTags: (searchTags: RankingSearchTag[]) => void;
   togglePin: (entry: RankingEntry) => void;
-  // Default search, filters and window; pins stay.
+  // Also sets that view's usual rows per page.
+  setCondensed: (condensed: boolean) => void;
+  // Default search, filters and window; pins and row size stay.
   resetView: () => void;
   setFilters: (filters: RankingFilters) => void;
 
@@ -130,6 +134,9 @@ interface RankingsState {
   hasHydrated: boolean;
 }
 
+const DETAILED_PAGE_SIZE = 10;
+const CONDENSED_PAGE_SIZE = 20;
+
 // Rankings entries plus persisted filter/paging state.
 export const useRankingsStore = create<RankingsState>()(
   persist(
@@ -140,6 +147,7 @@ export const useRankingsStore = create<RankingsState>()(
   activeTab: 'twoMin',
   searchTags: [],
   pins: [],
+  condensed: false,
   filters: DEFAULT_RANKING_FILTERS,
   setActiveTab: (activeTab) => set({ activeTab }),
   setSearchTags: (searchTags) => set({ searchTags }),
@@ -149,10 +157,13 @@ export const useRankingsStore = create<RankingsState>()(
     const others = pins.filter(pin => entryKey(pin) !== key);
     return { pins: others.length < pins.length ? others : [...pins, { id, r0Slots }] };
   }),
+  setCondensed: (condensed) => {
+    if (condensed !== get().condensed) set({ condensed, pageSize: condensed ? CONDENSED_PAGE_SIZE : DETAILED_PAGE_SIZE, page: 1 });
+  },
   setFilters: (filters) => set({ filters }),
 
   page: 1,
-  pageSize: 10,
+  pageSize: DETAILED_PAGE_SIZE,
   setPage: (page) => set({ page }),
   setPageSize: (pageSize) => set({ pageSize, page: 1 }),
 
@@ -182,6 +193,7 @@ export const useRankingsStore = create<RankingsState>()(
         activeTab: state.activeTab,
         searchTags: state.searchTags,
         pins: state.pins,
+        condensed: state.condensed,
         filters: state.filters,
         page: state.page,
         pageSize: state.pageSize

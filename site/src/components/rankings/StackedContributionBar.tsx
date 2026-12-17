@@ -121,7 +121,7 @@ export const StackedContributionBar: React.FC<StackedContributionBarProps> = ({
       {showPercentage && (
         <div
           className={`ranking-bar-pct ${pctInside ? 'is-inside' : 'is-outside'}`}
-          style={pctInside ? undefined : { left: `${clampedWidth}%` }}
+          style={{ '--fill-width': `${clampedWidth}%` } as React.CSSProperties}
         >
           {formatPct(percentLabel ?? clampedWidth)}
         </div>

@@ -9,10 +9,12 @@ interface ChromeTabsProps {
   tabs: ChromeTabDef[];
   activeId: string;
   onSelect: (id: string) => void;
+  // Right end of the strip.
+  trailing?: React.ReactNode;
 }
 
 /** Browser-style tab strip. */
-export const ChromeTabs: React.FC<ChromeTabsProps> = ({ tabs, activeId, onSelect }) => (
+export const ChromeTabs: React.FC<ChromeTabsProps> = ({ tabs, activeId, onSelect, trailing }) => (
   <div className="chrome-tabs" role="tablist">
     {tabs.map(tab => (
       <button
@@ -26,5 +28,6 @@ export const ChromeTabs: React.FC<ChromeTabsProps> = ({ tabs, activeId, onSelect
         <span>{tab.label}</span>
       </button>
     ))}
+    {trailing && <div className="chrome-tabs-trailing">{trailing}</div>}
   </div>
 );
