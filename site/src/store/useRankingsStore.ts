@@ -134,8 +134,8 @@ interface RankingsState {
   hasHydrated: boolean;
 }
 
-const DETAILED_PAGE_SIZE = 10;
-const CONDENSED_PAGE_SIZE = 20;
+/** Usual rows per page for a row size. */
+export const usualPageSize = (condensed: boolean): number => (condensed ? 20 : 10);
 
 // Rankings entries plus persisted filter/paging state.
 export const useRankingsStore = create<RankingsState>()(
@@ -158,12 +158,12 @@ export const useRankingsStore = create<RankingsState>()(
     return { pins: others.length < pins.length ? others : [...pins, { id, r0Slots }] };
   }),
   setCondensed: (condensed) => {
-    if (condensed !== get().condensed) set({ condensed, pageSize: condensed ? CONDENSED_PAGE_SIZE : DETAILED_PAGE_SIZE, page: 1 });
+    if (condensed !== get().condensed) set({ condensed, pageSize: usualPageSize(condensed), page: 1 });
   },
   setFilters: (filters) => set({ filters }),
 
   page: 1,
-  pageSize: DETAILED_PAGE_SIZE,
+  pageSize: usualPageSize(false),
   setPage: (page) => set({ page }),
   setPageSize: (pageSize) => set({ pageSize, page: 1 }),
 

@@ -1,19 +1,17 @@
 // Rankings for teams with this unit, with their own filter state.
-import React, { useMemo, useState } from 'react';
-import { entryKey } from '../../store/useRankingsStore';
+import React, { useEffect, useMemo, useState } from 'react';
+import { entryKey, usualPageSize, useRankingsStore } from '../../store/useRankingsStore';
 import type { RankingEntry } from '../../store/useRankingsStore';
 import { DEFAULT_RANKING_FILTERS, SequenceRangeFilters, RotationStyleToggle, DifficultyFilter, ShowToggle, TagGroupToggle } from '../rankings/RankingFilterToolbar';
 import type { RankingFilters } from '../rankings/RankingFilterToolbar';
 import { RankingRow } from '../rankings/RankingRow';
+import { RankingTabStrip } from '../rankings/RankingTabStrip';
 import { RankedListStatus } from '../rankings/RankedListStatus';
 import { useRankedList } from '../rankings/useRankedList';
-import { ChromeTabs } from '../results/ChromeTabs';
-import { RANKING_TABS, windowOfTab } from '../../data/rankingTabs';
+import { windowOfTab } from '../../data/rankingTabs';
 import type { RankingTab } from '../../data/rankingTabs';
 import { dpsFieldOf } from '../../data/dpsWindows';
 import type { RotationSummary } from '../../types/results';
-
-const PAGE_SIZE = 10;
 
 interface GuideRankingsProps {
   unit: string;
@@ -26,7 +24,10 @@ interface GuideRankingsProps {
 export const GuideRankings: React.FC<GuideRankingsProps> = ({ unit, entries, baseline, onShowInGuide }) => {
   const [activeTab, setActiveTab] = useState<RankingTab>('twoMin');
   const [filters, setFilters] = useState<RankingFilters>({ ...DEFAULT_RANKING_FILTERS, show: 'all' });
-  const [shown, setShown] = useState(PAGE_SIZE);
+  const condensed = useRankingsStore(state => state.condensed);
+  const pageSize = usualPageSize(condensed);
+  const [shown, setShown] = useState(pageSize);
+  useEffect(() => setShown(pageSize), [pageSize]);
 
   const tags = useMemo(() => [{ character: unit, slot: null }], [unit]);
   const list = useRankedList(entries, filters, tags, activeTab);
@@ -46,9 +47,9 @@ export const GuideRankings: React.FC<GuideRankingsProps> = ({ unit, entries, bas
         <TagGroupToggle filters={filters} onChange={setFilters} />
       </div>
       <div className="rankings-tab-panel">
-        <ChromeTabs tabs={RANKING_TABS} activeId={activeTab} onSelect={id => setActiveTab(id as RankingTab)} />
+        <RankingTabStrip activeTab={activeTab} onSelect={setActiveTab} />
         <div className="rankings-tab-panel-body">
-          <div className="ranking-list">
+          <div className={`ranking-list ${condensed ? 'is-condensed' : ''}`}>
             <RankedListStatus list={list} />
             {visible.slice(0, shown).map((entry, i) => (
               <RankingRow
@@ -64,7 +65,7 @@ export const GuideRankings: React.FC<GuideRankingsProps> = ({ unit, entries, bas
           </div>
           {visible.length > shown && (
             <div className="ranking-pagination">
-              <button type="button" className="base-btn text-xs" onClick={() => setShown(n => n + PAGE_SIZE)}>
+              <button type="button" className="base-btn text-xs" onClick={() => setShown(n => n + pageSize)}>
                 Show More ({visible.length - shown} left)
               </button>
             </div>

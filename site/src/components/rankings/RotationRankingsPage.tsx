@@ -1,12 +1,11 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { useRankingsStore, entryKey } from '../../store/useRankingsStore';
-import { RANKING_TABS, windowOfTab } from '../../data/rankingTabs';
-import type { RankingTab } from '../../data/rankingTabs';
+import { windowOfTab } from '../../data/rankingTabs';
 import { dpsFieldOf } from '../../data/dpsWindows';
-import { ChromeTabs } from '../results/ChromeTabs';
 import { RankingFilterToolbar } from './RankingFilterToolbar';
 import { SegmentedToggle } from '../common/SegmentedToggle';
 import { RankingRow } from './RankingRow';
+import { RankingTabStrip } from './RankingTabStrip';
 import { RankingTagSearch } from './RankingTagSearch';
 import { RankedListStatus } from './RankedListStatus';
 import { useRankedList } from './useRankedList';
@@ -21,7 +20,7 @@ export const RotationRankingsPage: React.FC = () => {
     activeTab, setActiveTab,
     searchTags, setSearchTags,
     pins, togglePin,
-    condensed, setCondensed,
+    condensed,
     filters, setFilters,
     page, pageSize, setPage, setPageSize,
     hasHydrated
@@ -79,22 +78,7 @@ export const RotationRankingsPage: React.FC = () => {
         <div className="rankings-main">
           <div className="panel-header-main">Rankings</div>
           <div className="rankings-tab-panel">
-            <ChromeTabs
-              tabs={RANKING_TABS}
-              activeId={activeTab}
-              onSelect={id => setActiveTab(id as RankingTab)}
-              trailing={
-                <SegmentedToggle
-                  ariaLabel="Row size"
-                  value={condensed ? 'condensed' : 'detailed'}
-                  onChange={size => setCondensed(size === 'condensed')}
-                  options={[
-                    { value: 'detailed', label: 'Detailed' },
-                    { value: 'condensed', label: 'Condensed', tooltip: 'One line per rotation: hides weapons, echo sets, authors and the Experimental tag' }
-                  ]}
-                />
-              }
-            />
+            <RankingTabStrip activeTab={activeTab} onSelect={setActiveTab} />
             <div className="rankings-tab-panel-body">
               <div className={`ranking-list ${condensed ? 'is-condensed' : ''}`}>
                 {status === 'loading' && entries.length === 0 && (
