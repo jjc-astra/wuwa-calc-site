@@ -743,7 +743,7 @@ export const DIAGRAMS = {
     end
     subgraph Filter["filterRankingEntries"]
       direction TB
-      F1["sequence range per slot<br/>(4-star units skip it); R0 slots<br/>recalculated (useRankedList)"]:::store
+      F1["sequence range per slot<br/>(4-stars and Rover skip it); R0 slots<br/>recalculated (useRankedList)"]:::store
       F1 --> F2["rotation style, character tags"]:::store
       F2 --> F3["DMG type: the team's majority element /<br/>category (only when narrowed)"]:::store
       F3 --> F4["Best Rotation: the best per<br/>characters + sequences;<br/>Meta Team: the best per Main DPS"]:::store

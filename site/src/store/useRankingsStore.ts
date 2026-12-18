@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { persistStorage } from '../utils/safeLocalStorage';
-import { DataLoader } from '../utils/DataLoader';
+import { DataLoader, hasFreeSequences } from '../utils/DataLoader';
 import { checkResultsFreshness } from '../utils/dataFreshness';
 import type { RankingIndexEntry, ResultsFile } from '../types/results';
 import { DIFFICULTY_TAB, windowOfTab } from '../data/rankingTabs';
@@ -66,9 +66,8 @@ export function filterRankingEntries(
   let candidates = entries.filter(entry => {
     for (let i = 0; i < 3; i++) {
       const slotChar = entry.characters[i];
-      // Sequence filters skip 4-stars.
-      const rarity = slotChar ? DataLoader.characterDB[slotChar]?.rarity : undefined;
-      if (rarity === 4) continue;
+      // Sequence filters skip 4-stars and Rover, whose sequences are free.
+      if (slotChar && hasFreeSequences(slotChar)) continue;
       const seq = entry.sequences[i] ?? 0;
       const range = filters.sequenceRanges[i];
       if (seq < range.min || seq > range.max) return false;

@@ -313,6 +313,11 @@ export class TimelineEngineClass {
       let finalWaitTime = Math.max(wCD, wBusy);
       currentData.waitTime = finalWaitTime;
       currentData.cdWaitTime = wCD;
+      // A returning unit can land during the wait.
+      if (currentData._isReturning && finalWaitTime > 0) {
+        currentData.stance = this._returningStance(currentData, currentData.unit, accumulatedGameTime + finalWaitTime) || CHARACTER_DEFAULTS.defaultStance;
+        currentData.entryStance = currentData.stance;
+      }
       // An Animation Lock is waited out back on field: hits landing in it are on-field hits, and the
       // swapped-out move finishes on field (game time it's back, for the Timeline).
       if (wBusy > 0 && wBusy >= wCD) {
@@ -775,6 +780,7 @@ export class TimelineEngineClass {
       const isIntro = currentData.castTypes?.includes('Intro');
       const myCombo = prevData.unitCombos?.[currentData.unit];
       const isDuringCombo = myCombo && currentTime <= myCombo.expiration;
+      currentData._isReturning = !!isDuringCombo && !isIntro;
       const swapInStance = isDuringCombo ? this._returningStance(currentData, currentData.unit, currentTime) : prevData.stance;
       currentData.stance = (!isIntro && swapInStance) || CHARACTER_DEFAULTS.defaultStance;
     } else {

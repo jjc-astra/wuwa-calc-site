@@ -1,5 +1,5 @@
 // Character Guide: groups Rankings results for a character and builds sequence/weapon/echo variants.
-import { DataLoader } from '../../utils/DataLoader';
+import { DataLoader, hasFreeSequences } from '../../utils/DataLoader';
 import { isSelectableContent } from '../../utils/selectableContent';
 import { teamCharacters } from '../../utils/TeamUtils';
 import { wornSets } from '../../utils/rotationExport';
@@ -14,7 +14,6 @@ import type { RotationSummary, RosterSlot, DpsWindowKey } from '../../types/resu
 import type { TeamSlot } from '../../types';
 import type { RangeValue } from '../common/RangeSlider';
 
-const isFourStar = (character: string): boolean => DataLoader.characterDB[character]?.rarity === 4;
 
 // --- Team groups ---------------------------------------------------------------------------
 
@@ -52,15 +51,22 @@ export function groupTeams(entries: GuideEntry[], character: string): GuideTeamG
 
 const entryDps = (entry: RankingEntry): number => entry.dpsStats[dpsFieldOf('twoMin')] ?? 0;
 
-const slotCounts = (character: string | undefined): boolean => !!character && !isFourStar(character);
+const slotCounts = (character: string | undefined): boolean => !!character && !hasFreeSequences(character);
+
+// Every counted slot's submitted sequence is within the selection.
+const entryFits = (e: GuideEntry, sequences: number[]): boolean =>
+  e.team.every((s, i) => !slotCounts(s.character) || (e.sequences[i] ?? 0) <= (sequences[i] ?? 0));
+
+// Some submission fits the config's sequences; teams that need more are hidden.
+const groupFits = (group: GuideTeamGroup, config: GuideConfig): boolean =>
+  group.entries.some(e => entryFits(e, config.slots.map(s => s.sequence)));
 
 // Highest-sequence submission not exceeding the selection (fallback: lowest).
 // Ties: more slots submitted with the selected weapons, then higher DPS.
 function pickRotationEntry(group: GuideTeamGroup, sequences: number[], weapons: string[] = []): GuideEntry {
   const seqSum = (e: GuideEntry) => e.team.reduce((sum, s, i) => sum + (slotCounts(s.character) ? e.sequences[i] ?? 0 : 0), 0);
   const weaponMatches = (e: GuideEntry) => e.team.filter((s, i) => s.character && s.weapon === weapons[i]).length;
-  const fits = group.entries.filter(e =>
-    e.team.every((s, i) => !slotCounts(s.character) || (e.sequences[i] ?? 0) <= (sequences[i] ?? 0)));
+  const fits = group.entries.filter(e => entryFits(e, sequences));
   const direction = fits.length > 0 ? 1 : -1;
   return (fits.length > 0 ? fits : group.entries).reduce((best, e) => {
     const diff = direction * (seqSum(e) - seqSum(best)) || weaponMatches(e) - weaponMatches(best);
@@ -92,13 +98,13 @@ export interface GuideConfig {
   slots: GuideSlotChoice[];
 }
 
-// S0R1 for 5-stars; 4-stars keep their submitted sequence and rank.
+// S0R1 for 5-stars; 4-stars and Rover keep their submitted sequence.
 function s0r1Config(group: GuideTeamGroup): GuideConfig {
   const entry = pickS0Entry(group);
   return {
     groupKey: group.key,
     slots: entry.team.map(slot => ({
-      sequence: slot.character && isFourStar(slot.character) ? Number(slot.sequence) || 0 : 0,
+      sequence: slot.character && hasFreeSequences(slot.character) ? Number(slot.sequence) || 0 : 0,
       weapon: slot.weapon,
       rank: DataLoader.weaponDB[slot.weapon]?.rarity === 5 ? 1 : Number(slot.rank) || 1
     }))
@@ -107,7 +113,8 @@ function s0r1Config(group: GuideTeamGroup): GuideConfig {
 
 // Best Default-type ('linear') team at S0R1, else the best team.
 export function defaultConfig(groups: GuideTeamGroup[]): GuideConfig | null {
-  const group = groups.find(g => g.rotationType === 'linear') ?? groups[0];
+  const atS0 = groups.filter(g => groupFits(g, s0r1Config(g)));
+  const group = atS0.find(g => g.rotationType === 'linear') ?? atS0[0] ?? groups[0];
   return group ? s0r1Config(group) : null;
 }
 
@@ -302,17 +309,19 @@ const MAX_TEAM_ROWS = 8;
 /** The unit's best teams. Units on the selected team keep its investment; others are S0R1. */
 export function teamDefs(groups: GuideTeamGroup[], current: GuideConfig, selectedJob: GuideJob): TeamDef[] {
   const invested = new Map(selectedJob.team.map((slot, i) => [slot.character, current.slots[i]]));
+  const configFor = (group: GuideTeamGroup): GuideConfig => {
+    const base = s0r1Config(group);
+    return { ...base, slots: base.slots.map((slot, i) => {
+      const character = group.entries[0].team[i].character;
+      return (character && invested.get(character)) || slot;
+    }) };
+  };
   return groups
-    .filter((group, i) => i < MAX_TEAM_ROWS || group.key === current.groupKey)
-    .map(group => {
-      if (group.key === current.groupKey) return { group, config: current, job: selectedJob, isCurrent: true };
-      const base = s0r1Config(group);
-      const config = { ...base, slots: base.slots.map((slot, i) => {
-        const character = group.entries[0].team[i].character;
-        return (character && invested.get(character)) || slot;
-      }) };
-      return { group, config, job: jobForConfig(group, config), isCurrent: false };
-    });
+    .map(group => ({ group, isCurrent: group.key === current.groupKey }))
+    .map(d => ({ ...d, config: d.isCurrent ? current : configFor(d.group) }))
+    .filter(d => d.isCurrent || groupFits(d.group, d.config))
+    .filter((d, i) => i < MAX_TEAM_ROWS || d.isCurrent)
+    .map(d => ({ ...d, job: d.isCurrent ? selectedJob : jobForConfig(d.group, d.config) }));
 }
 
 export interface SequenceDef {
@@ -323,10 +332,12 @@ export interface SequenceDef {
 }
 
 function sequenceDefs(group: GuideTeamGroup, config: GuideConfig, unitIdx: number): SequenceDef[] {
-  return Array.from({ length: SIM_CONSTANTS.MAX_SEQUENCE + 1 }, (_, sequence) => {
-    const job = jobForConfig(group, withSlot(config, unitIdx, { sequence }));
-    return { sequence, job, rotationSequence: job.entry.sequences[unitIdx] ?? 0 };
-  });
+  return Array.from({ length: SIM_CONSTANTS.MAX_SEQUENCE + 1 }, (_, sequence) => withSlot(config, unitIdx, { sequence }))
+    .filter(c => groupFits(group, c))
+    .map(c => {
+      const job = jobForConfig(group, c);
+      return { sequence: c.slots[unitIdx].sequence, job, rotationSequence: job.entry.sequences[unitIdx] ?? 0 };
+    });
 }
 
 export interface WeaponDef {
@@ -473,5 +484,5 @@ export function guideView(
 
 export const isValidConfig = (config: GuideConfig, groups: GuideTeamGroup[]): boolean => {
   const group = groups.find(g => g.key === config.groupKey);
-  return !!group && config.slots.length === group.entries[0].team.length;
+  return !!group && config.slots.length === group.entries[0].team.length && groupFits(group, config);
 };

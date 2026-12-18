@@ -163,7 +163,8 @@ const GuideContent: React.FC<GuideContentProps> = ({ character, entries, guideEn
   const [echoCompare, setEchoCompare] = useState<EchoCompare>('threeCost');
   const measure = { metric, scope, window: dpsWindow };
 
-  const config = picked && groups.some(g => g.key === picked.groupKey) ? picked : defaultCfg;
+  // A team that needs a higher sequence than the pick falls back to the default.
+  const config = picked && isValidConfig(picked, groups) ? picked : defaultCfg;
   const group = config ? groups.find(g => g.key === config.groupKey) : undefined;
   const defaultGroup = defaultCfg ? groups.find(g => g.key === defaultCfg.groupKey) : undefined;
 
@@ -414,17 +415,18 @@ const GuideConfigPanel: React.FC<GuideConfigPanelProps> = ({ group, config, unit
 
       <div className="guide-config-slots">
         {team.map((slot, i) => {
-          if (!slot.character) return null;
+          // Empty slots show like the Rankings preview: '?' and locked.
+          const isEmpty = !slot.character;
           const choice = config.slots[i];
           const setOptions = setBuildOptions(group, i);
           const currentSet = setOptions.find(o => o.signature === setSignatureOfJob(selectedJob, i));
           return (
-            <div key={i} className="guide-config-slot" style={charThemeVars(DataLoader.characterDB[slot.character]) as React.CSSProperties}>
+            <div key={i} className="guide-config-slot" style={charThemeVars(isEmpty ? undefined : DataLoader.characterDB[slot.character]) as React.CSSProperties}>
               <div className="guide-config-slot-unit">
-                {slot.character === unit ? (
-                  <span className="guide-config-slot-link" {...tip(slot.character)}>
+                {isEmpty || slot.character === unit ? (
+                  <span className="guide-config-slot-link" {...tip(slot.character || 'No Character')}>
                     <AvatarIcon name={slot.character} folder={IMAGE_FOLDERS.CHARACTERS} className="avatar-sm" />
-                    <span className="guide-config-slot-name">{slot.character}</span>
+                    <span className="guide-config-slot-name">{slot.character || 'No Character'}</span>
                   </span>
                 ) : (
                   <RouteLink
@@ -442,6 +444,7 @@ const GuideConfigPanel: React.FC<GuideConfigPanelProps> = ({ group, config, unit
                   value={String(choice.sequence)}
                   options={SEQUENCE_OPTIONS}
                   onChange={v => onSlotChange(i, { sequence: Number(v) })}
+                  disabled={isEmpty}
                 />
               </div>
               <div className="guide-config-slot-weapon">
@@ -454,6 +457,7 @@ const GuideConfigPanel: React.FC<GuideConfigPanelProps> = ({ group, config, unit
                   iconShape="rect"
                   placeholder="Weapon"
                   className="base-select text-xs"
+                  disabled={isEmpty}
                 />
               </div>
               <Dropdown
@@ -461,6 +465,7 @@ const GuideConfigPanel: React.FC<GuideConfigPanelProps> = ({ group, config, unit
                 value={String(choice.rank)}
                 options={RANK_OPTIONS}
                 onChange={v => onSlotChange(i, { rank: Number(v) })}
+                disabled={isEmpty}
               />
               {/* Submitted set builds only. */}
               <IconSelect

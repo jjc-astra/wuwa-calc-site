@@ -496,3 +496,6 @@ export class DataLoaderClass {
 }
 
 export const DataLoader = new DataLoaderClass();
+/** 4-stars and Rover: sequences are free, so filters and guides don't count them. */
+export const hasFreeSequences = (character: string): boolean =>
+  DataLoader.characterDB[character]?.rarity === 4 || character.startsWith('Rover');
