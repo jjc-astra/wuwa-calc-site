@@ -150,7 +150,7 @@ export type RotationSummary = Pick<RotationResults, 'dpsStats' | 'contribution' 
 
 // --- Saved rotation / results files (data repo: character_results/) ---
 
-export type RotationType = 'linear' | 'optimized' | null;
+export type RotationType = 'default' | 'optimized' | null;
 
 export interface RotationSettings {
   startEnergy?: boolean;

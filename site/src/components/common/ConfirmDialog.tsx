@@ -1,5 +1,6 @@
 // Styled confirm() replacement for destructive actions.
 import React from 'react';
+import { Modal } from './Modal';
 
 interface ConfirmDialogProps {
   title: string;
@@ -13,17 +14,14 @@ interface ConfirmDialogProps {
 export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   title, message, confirmLabel = 'Confirm', cancelLabel = 'Cancel', onConfirm, onCancel
 }) => (
-  <div className="modal-overlay" onClick={onCancel}>
-    <div className="modal-box" onClick={e => e.stopPropagation()}>
-      <button type="button" className="modal-close-x" onClick={onCancel} aria-label="Close">×</button>
-      <div className="modal-content">
-        <h3>{title}</h3>
-        <p className="text-dim">{message}</p>
-      </div>
-      <div className="modal-actions">
-        <button type="button" className="base-btn text-xs" onClick={onCancel}>{cancelLabel}</button>
-        <button type="button" className="base-btn text-xs btn-primary" onClick={onConfirm}>{confirmLabel}</button>
-      </div>
+  <Modal onClose={onCancel}>
+    <div className="modal-content">
+      <h3>{title}</h3>
+      <p className="text-dim">{message}</p>
     </div>
-  </div>
+    <div className="modal-actions">
+      <button type="button" className="base-btn text-xs" onClick={onCancel}>{cancelLabel}</button>
+      <button type="button" className="base-btn text-xs btn-primary" onClick={onConfirm}>{confirmLabel}</button>
+    </div>
+  </Modal>
 );

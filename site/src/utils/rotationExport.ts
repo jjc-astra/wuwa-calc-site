@@ -6,10 +6,12 @@ import { difficultyStars, reactionLossOf } from '../logic/difficulty';
 import { DIFFICULTY } from '../data/difficulty';
 import type { TeamSlot } from '../types';
 import type { RotationFile, ResultsFile, RotationType, RotationSummary, RankedDifficulty, CalcInput } from '../types/results';
+import type { SavedRotationType } from '../data/rotationTypes';
 import { defaultEnemyStats } from '../data/db';
 import { CommonUtils, sha256Hex } from './Common';
 import { SLOT_SET_FIELDS } from './TeamUtils';
 import { DataLoader } from './DataLoader';
+import { MechanicKey } from './MechanicKey';
 
 interface ExportOptions {
   author: string;
@@ -41,6 +43,28 @@ export function nonDefaultSetTag(slot: TeamSlot): string {
   const recommended = wornSets(build);
   if (SLOT_SET_FIELDS.every(field => worn[field] === recommended[field])) return '';
   return SLOT_SET_FIELDS.map(field => worn[field]).filter(Boolean).map(CommonUtils.initials).join('+');
+}
+
+// By name: every Outro move's starts with Outro, and the team's mechanics may not be loaded.
+const isOutro = (row: any): boolean => MechanicKey.parse(row.action).name.startsWith('Outro');
+
+/** Quickswaps (swaps not through an Outro) in the opener and the loop. Loop: the Loop Start marker, else after the main DPS's first Outro. */
+export function countQuickswaps({ rotation, team }: Pick<CalcInput, 'rotation' | 'team'>): { opener: number; loop: number } {
+  const rows = rotation.filter(row => row?.unit && row.action && row.timing !== 'Simultaneous');
+  const mainDps = team[0]?.character;
+  const marked = rows.findIndex(row => row.loopStartOverride === true);
+  const loopStart = marked !== -1 ? marked : rows.findIndex((_, i) => i > 0 && rows[i - 1].unit === mainDps && isOutro(rows[i - 1]));
+  const counts = { opener: 0, loop: 0 };
+  rows.forEach((row, i) => {
+    const prev = rows[i - 1];
+    if (prev && prev.unit !== row.unit && !isOutro(prev)) counts[loopStart !== -1 && i >= loopStart ? 'loop' : 'opener']++;
+  });
+  return counts;
+}
+
+/** Default allows no quickswaps in the loop and up to 3 in the opener; more is Optimized. */
+export function rotationTypeOf({ opener, loop }: ReturnType<typeof countQuickswaps>): SavedRotationType {
+  return loop > 0 || opener > 3 ? 'optimized' : 'default';
 }
 
 /** The rotation file for a calculator rotation: its inputs, their hash, and optional credit and type. */

@@ -920,7 +920,9 @@ a.preview-slot:hover { background: color-mix(in srgb, var(--row-accent) 35%, var
     transition: border-color 0.2s;
 }
 .modal-field-input:focus { border-color: var(--accent); }
-.modal-error { margin: var(--space-4) 0 0; font-size: 0.8rem; color: var(--danger-text); }
+.modal-error, .modal-note { margin: var(--space-4) 0 0; font-size: 0.8rem; }
+.modal-error { color: var(--danger-text); }
+.modal-note { margin-top: var(--space-2); color: var(--text-dim); }
 
 /* --- Webkit Scrollbars --- */
 ::-webkit-scrollbar { width: 0.5rem; height: 0.5rem; }

@@ -1,5 +1,6 @@
 // Shown when server data changed under unsaved Builder edits.
 import React from 'react';
+import { Modal } from './Modal';
 import { useFreshnessConflictStore } from '../../utils/dataFreshness';
 
 export const FreshnessConflictDialog: React.FC = () => {
@@ -7,23 +8,20 @@ export const FreshnessConflictDialog: React.FC = () => {
   if (conflicts.length === 0) return null;
 
   return (
-    <div className="modal-overlay" onClick={keep}>
-      <div className="modal-box" onClick={e => e.stopPropagation()}>
-        <button type="button" className="modal-close-x" onClick={keep} aria-label="Close">×</button>
-        <div className="modal-content">
-          <h3>Data updated on the server</h3>
-          <p className="text-dim">
-            {conflicts.length === 1
-              ? `${conflicts[0].name}'s mechanic data has changed on the server, but you have unsaved edits to it in the Mechanics Builder.`
-              : `These have changed on the server, but you have unsaved edits to them in the Mechanics Builder: ${conflicts.map(c => c.name).join(', ')}.`}
-            {' '}Keep your local edits, or discard them and load the latest version?
-          </p>
-        </div>
-        <div className="modal-actions">
-          <button type="button" className="base-btn text-xs" onClick={keep}>Keep My Edits</button>
-          <button type="button" className="base-btn text-xs btn-primary" onClick={discard}>Discard &amp; Use Latest</button>
-        </div>
+    <Modal onClose={keep}>
+      <div className="modal-content">
+        <h3>Data updated on the server</h3>
+        <p className="text-dim">
+          {conflicts.length === 1
+            ? `${conflicts[0].name}'s mechanic data has changed on the server, but you have unsaved edits to it in the Mechanics Builder.`
+            : `These have changed on the server, but you have unsaved edits to them in the Mechanics Builder: ${conflicts.map(c => c.name).join(', ')}.`}
+          {' '}Keep your local edits, or discard them and load the latest version?
+        </p>
       </div>
-    </div>
+      <div className="modal-actions">
+        <button type="button" className="base-btn text-xs" onClick={keep}>Keep My Edits</button>
+        <button type="button" className="base-btn text-xs btn-primary" onClick={discard}>Discard &amp; Use Latest</button>
+      </div>
+    </Modal>
   );
 };

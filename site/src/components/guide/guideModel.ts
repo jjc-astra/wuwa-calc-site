@@ -111,10 +111,10 @@ function s0r1Config(group: GuideTeamGroup): GuideConfig {
   };
 }
 
-// Best Default-type ('linear') team at S0R1, else the best team.
+// Best Default team at S0R1, else the best team.
 export function defaultConfig(groups: GuideTeamGroup[]): GuideConfig | null {
   const atS0 = groups.filter(g => groupFits(g, s0r1Config(g)));
-  const group = atS0.find(g => g.rotationType === 'linear') ?? atS0[0] ?? groups[0];
+  const group = atS0.find(g => rotationTypeKey(g.rotationType) === 'default') ?? atS0[0] ?? groups[0];
   return group ? s0r1Config(group) : null;
 }
 

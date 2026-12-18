@@ -208,8 +208,9 @@ export const useRankingsStore = create<RankingsState>()(
           filters: {
             ...currentState.filters,
             ...(persisted.filters || {}),
-            // Optimized was saved as unclassified, and Quickswap was a style of its own.
-            ...(['unclassified', 'quickswap'].includes(persisted.filters?.rotationStyle as string) && { rotationStyle: 'optimized' as const })
+            // Optimized was saved as unclassified, Quickswap was a style of its own, and Default was 'linear'.
+            ...(['unclassified', 'quickswap'].includes(persisted.filters?.rotationStyle as string) && { rotationStyle: 'optimized' as const }),
+            ...((persisted.filters?.rotationStyle as string) === 'linear' && { rotationStyle: 'default' as const })
           }
         };
       },
