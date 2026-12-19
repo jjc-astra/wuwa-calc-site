@@ -7,7 +7,7 @@ import {
 import { beforeKey, deltaKey, forteKey, holdSlotNumber, lateDeltaKey, requestedDeltaKey } from '../utils/ResourceKeys';
 import { backfillPools, cloneJson, dropdownSnapshot, hitState, inheritPools, plainCopy, ROW_LINK_KEYS } from './rowState';
 import { toRunInput, timingLabel, splitLoopSegments, loopTiming, isMainDpsOutro } from './rotationRows';
-import { asDslResult, castModifiers as castModifiersOf, castRule, scopedKey, eventModifier, isBuffEffect, isDslExpr, isPlaceholderProvider, modifierSet, readsSelfStats, rowStartEvents, ruleEventsMatch, sortedPrioritySteps, stacksAfterSpending, type RuleEvent } from './engineValues';
+import { asDslResult, castModifiers as castModifiersOf, castRule, scopedKey, eventModifier, isBuffEffect, isDslExpr, isPlaceholderProvider, modifierSet, readsSelfStats, rowStartEvents, ruleCooldownWait, ruleEventsMatch, sortedPrioritySteps, stacksAfterSpending, type RuleEvent } from './engineValues';
 import { MechanicKey, SYSTEM_NAMESPACE } from '../utils/MechanicKey';
 import { CommonUtils } from '../utils/Common';
 import { teamCharacters } from '../utils/TeamUtils';
@@ -308,8 +308,11 @@ export class TimelineEngineClass {
         swapBackReadyAt[prevData.unit] = accumulatedTime + secondsToFrames(GAME_DEFAULTS.swapCooldown);
       }
 
-      // Seconds. Multi-charge moves wait only when every charge is in use.
-      const actualCdRemaining = ContextManager.cooldownRemaining(currentData, currentData.unit, currentData.moveName);
+      // Seconds. Multi-charge moves wait only when every charge is in use; cooldowns the cast rule needs wait too.
+      const actualCdRemaining = Math.max(
+        ContextManager.cooldownRemaining(currentData, currentData.unit, currentData.moveName),
+        this._ruleCooldownRemaining(currentData, dbMove, prevData.unit, team)
+      );
       const wCD = secondsToFrames(actualCdRemaining);
       let wBusy = 0;
       let busyUntil = unitBusyUntil[currentData.unit] || 0;
@@ -1695,6 +1698,17 @@ export class TimelineEngineClass {
     return holder._compiledRule.evaluate(ContextManager.buildContext(currentData, unit, team), unit);
   }
 
+  // Seconds the row's cast rule waits on cooldowns (ruleCooldownWait); 0 when it doesn't.
+  _ruleCooldownRemaining(currentData: any, move: MechanicNode, prevUnit: string | undefined, team: any[]): number {
+    const rule = castRule(move);
+    if (!rule || move.isPassive || !/Cooldown\(/i.test(rule)) return 0;
+    const unit = currentData.unit;
+    const events = rowStartEvents(currentData.action, move, unit, prevUnit);
+    if (this._evaluateRule(move, rule, currentData, unit, team, events) !== false) return 0;
+    if (!ruleEventsMatch((move as any)._compiledRule, events, unit)) return 0;
+    return ruleCooldownWait(rule, ContextManager.buildContext(currentData, unit, team), unit) ?? 0;
+  }
+
   // What a failed cast rule is missing, for its warning; empty when no single part explains it.
   _ruleFailure(holder: { _compiledRule?: any }, rule: string, currentData: any, team: any[], events: RuleEvent[]): string {
     const unit = currentData.unit;
@@ -1946,7 +1960,7 @@ export class TimelineEngineClass {
       // Only when nothing more specific explains the failure.
       if (passed !== null && !passed && errors.length === 0 && warnings.length === 0) {
         const why = this._ruleFailure(moveData, ownRule, currentData, team, ownEvents);
-        warnings.push(why === TUNE_PROMPT_MISSING ? `${why}.` : `Combo requirement not met for ${moveName}${why ? `: ${why}` : ''}.`);
+        warnings.push(why === TUNE_PROMPT_MISSING ? `${why}.` : `Combo requirement not met${why ? `: ${why}` : ''}.`);
       }
     }
 

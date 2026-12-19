@@ -25,7 +25,7 @@ import { applyBuilderOverridesFor } from '../../workers/builderOverridePayload';
 import { useLinkedRowStore } from '../../store/useLinkedRowStore';
 import { useTimelineViewStore } from '../../store/useTimelineViewStore';
 import { TWO_MIN } from '../../logic/rotationRows';
-import { castRule, compareComboRank, rowStartEvents, ruleEventsMatch } from '../../logic/engineValues';
+import { castRule, compareComboRank, rowStartEvents, ruleCooldownWait, ruleEventsMatch } from '../../logic/engineValues';
 import { bindingKey, bindingsOf } from '../../logic/inputBindings';
 
 const LOOP_KINDS = [
@@ -179,6 +179,8 @@ export const RotationRow = React.memo<RotationRowProps>(({
       Array.isArray(m.effects) && m.effects.some((e: any) => e?.type === 'tracker' && e.name === 'Hold_Start' && e.action === 'set');
     const isHoldReleaser = (m: any): boolean => m.inputType === 'Release' && !!m.holdConfig;
 
+    // Moves whose rule only waits on a cooldown: seconds left.
+    const cooldownWaits = new Map<string, number>();
     const checkValid = (m: any, key: string) => {
       if (!m || m.isPassive) return false;
       if (m.modeScope && m.modeScope !== 'both' && activeMode && m.modeScope !== activeMode) return false;
@@ -193,7 +195,11 @@ export const RotationRow = React.memo<RotationRowProps>(({
           const ruleCtx = rule.includes('IsNextInCombo')
             ? ContextManager.buildContext({ ...preCastState, action: key, input: undefined, inputType: undefined }, selectedUnit, team)
             : ctx;
-          if (!m._compiledRule.evaluate(ruleCtx, selectedUnit)) return false;
+          if (!m._compiledRule.evaluate(ruleCtx, selectedUnit)) {
+            const wait = ruleCooldownWait(rule, ruleCtx, selectedUnit);
+            if (wait === null) return false;
+            cooldownWaits.set(key, wait);
+          }
         }
       }
       if (ctx) {
@@ -251,10 +257,13 @@ export const RotationRow = React.memo<RotationRowProps>(({
     });
     byInputKey.forEach(group => {
       if (group.length === 1) { finalCandidates.push(group[0]); return; }
+      // What the input casts now wins; moves waiting on a cooldown are listed beside it.
       const validMembers = group.filter(c => c.isValid);
-      const winnerPool = validMembers.length > 0 ? validMembers : group;
+      const readyMembers = validMembers.filter(c => !cooldownWaits.has(c.id));
+      const winnerPool = readyMembers.length > 0 ? readyMembers : validMembers.length > 0 ? validMembers : group;
       const winner = winnerPool.reduce((best, cur) => (outranks(cur.m, best.m) ? cur : best));
       finalCandidates.push(winner);
+      finalCandidates.push(...validMembers.filter(c => c.id !== winner.id && cooldownWaits.has(c.id)));
       const current = group.find(c => c.id === row.action && c.id !== winner.id);
       if (current) finalCandidates.push(current);
     });
@@ -272,7 +281,8 @@ export const RotationRow = React.memo<RotationRowProps>(({
     const groupsMap: Record<string, ActionOption[]> = {};
     finalCandidates.forEach(({ id, m, groupLabel }) => {
       if (!groupsMap[groupLabel]) groupsMap[groupLabel] = [];
-      groupsMap[groupLabel].push({ id, name: labelFor(m, id, groupLabel), priority: m.priority });
+      const wait = cooldownWaits.get(id);
+      groupsMap[groupLabel].push({ id, name: `${labelFor(m, id, groupLabel)}${wait ? ` (waits ${wait.toFixed(2)}s)` : ''}`, priority: m.priority });
     });
 
     // Highest priority first.

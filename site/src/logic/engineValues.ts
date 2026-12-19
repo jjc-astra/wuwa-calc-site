@@ -2,7 +2,7 @@
 import type { Effect, MechanicNode } from '../types';
 import { MechanicKey, SYSTEM_NAMESPACE } from '../utils/MechanicKey';
 import { isElement } from '../data/gameVocab';
-import type { CompiledDSL } from './dsl/dslParser';
+import { DSLParser, type CompiledDSL } from './dsl/dslParser';
 
 const ARITHMETIC = /[+\-*/]/;
 const ARITHMETIC_OR_PERCENT = /[+\-*/%]/;
@@ -93,4 +93,18 @@ export function sortedPrioritySteps(move: MechanicNode): Array<{ time: number; p
   return (move.priorityTimeline || [])
     .map(step => ({ time: parseFloat(String(step.time)) || 0, priority: step.priority }))
     .sort((a, b) => a.time - b.time);
+}
+
+const COOLDOWN_READY = /^@Self\.Cooldown\((.+)\)\s*<=\s*0$/i;
+
+/**
+ * Seconds a failed cast rule waits on cooldowns, as a move's own cooldown is waited: when its only
+ * false parts are "@Self.Cooldown(X) <= 0", the longest of them; otherwise null.
+ */
+export function ruleCooldownWait(rule: string, ctx: unknown, unit: string): number | null {
+  if (!/Cooldown\(/i.test(rule)) return null;
+  const parts = DSLParser.failingParts(rule, ctx, unit);
+  const names = parts.map(part => part.match(COOLDOWN_READY)?.[1]);
+  if (!names.length || !names.every(Boolean)) return null;
+  return Math.max(...names.map(name => DSLParser.evaluateMath(`@Self.Cooldown(${name})`, ctx, unit)));
 }
