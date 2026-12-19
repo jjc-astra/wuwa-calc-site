@@ -491,7 +491,7 @@ export const DIAGRAMS = {
       P1["DSL values resolved (value, duration,<br/>maxStacks); source + provider set"]:::logic
       P1 --> P2{"target @Next?"}
       P2 -- yes --> P3["pendingNextBuffs: applied to the<br/>next row's unit on inheritance;<br/>startsOnIntro ones wait for its outroBuffStart"]:::logic
-      P2 -- no --> P4["_resolveTargets: @Self, @Team,<br/>@TeamOthers, @Enemy, @Active, a name"]:::logic
+      P2 -- no --> P4["_resolveTargets: @Self, @Team,<br/>@TeamOthers, @Enemy, @Active, @OnField, a name"]:::logic
       P0["_fire / _fireTrackerEvents (_nested):<br/>past 32 events firing inside each other,<br/>the chain is cut with a loop warning"]:::alert
       P0 ~~~ P1
     end

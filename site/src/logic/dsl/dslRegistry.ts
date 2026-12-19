@@ -244,6 +244,8 @@ export const DSL_POINTERS: Record<string, DSLPointerDef> = {
       { propName: 'HasBuff()', type: 'method', isMethod: true, jsName: 'hasBuff', tooltip: 'Method — returns true if anyone on the team currently has the given buff, e.g. @Team.HasBuff(@Rebecca(Edgerunner Bonds)).' }
     ]
   },
+  // Effect target only.
+  OnField: { pointer: 'OnField', tooltip: 'Effect target: the character on field as it applies. The buff stays with them, unlike @Active.', properties: [] },
   TeamOthers: { pointer: 'TeamOthers', targetVar: 'ctx.teamOthers', tooltip: 'All team members except Self.', properties: [] },
   Equipper: { pointer: 'Equipper', targetVar: 'equipper', tooltip: 'The character this weapon or echo is equipped on.', properties: [] },
   // Call-only: @System(Name).

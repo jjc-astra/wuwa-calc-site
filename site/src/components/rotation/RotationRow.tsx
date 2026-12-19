@@ -179,7 +179,7 @@ export const RotationRow = React.memo<RotationRowProps>(({
       Array.isArray(m.effects) && m.effects.some((e: any) => e?.type === 'tracker' && e.name === 'Hold_Start' && e.action === 'set');
     const isHoldReleaser = (m: any): boolean => m.inputType === 'Release' && !!m.holdConfig;
 
-    // Moves whose rule only waits on a cooldown: seconds left.
+    // Moves whose rule only waits on a cooldown: seconds left. Listed beside what the input casts now.
     const cooldownWaits = new Map<string, number>();
     const checkValid = (m: any, key: string) => {
       if (!m || m.isPassive) return false;
@@ -245,18 +245,24 @@ export const RotationRow = React.memo<RotationRowProps>(({
     // One move per (input, inputType): the highest-ranked valid one (priority, then comboOrder), plus the current selection.
     // A move with several inputs competes in each one's group.
     const byInputKey = new Map<string, Candidate[]>();
+    // Per input group, the moves there through an altInput: a main input outranks them.
+    const viaAlt = new Map<string, Set<string>>();
     const finalCandidates: Candidate[] = [];
     candidates.forEach(c => {
       const bindings = bindingsOf(c.m);
       if (bindings.length === 0) { finalCandidates.push(c); return; }
-      bindings.forEach(b => {
+      bindings.forEach((b, i) => {
         const key = `${bindingKey(b)}|${c.m.stanceReq || ''}`;
-        if (!byInputKey.has(key)) byInputKey.set(key, []);
+        if (!byInputKey.has(key)) { byInputKey.set(key, []); viaAlt.set(key, new Set()); }
         byInputKey.get(key)!.push(c);
+        if (i > 0 || !c.m.input) viaAlt.get(key)!.add(c.id);
       });
     });
-    byInputKey.forEach(group => {
-      if (group.length === 1) { finalCandidates.push(group[0]); return; }
+    byInputKey.forEach((members, key) => {
+      if (members.length === 1) { finalCandidates.push(members[0]); return; }
+      const alts = viaAlt.get(key)!;
+      const main = members.filter(c => !alts.has(c.id) && c.isValid);
+      const group = main.length > 0 ? [...main, ...members.filter(c => !main.includes(c) && c.id === row.action)] : members;
       // What the input casts now wins; moves waiting on a cooldown are listed beside it.
       const validMembers = group.filter(c => c.isValid);
       const readyMembers = validMembers.filter(c => !cooldownWaits.has(c.id));
@@ -281,7 +287,8 @@ export const RotationRow = React.memo<RotationRowProps>(({
     const groupsMap: Record<string, ActionOption[]> = {};
     finalCandidates.forEach(({ id, m, groupLabel }) => {
       if (!groupsMap[groupLabel]) groupsMap[groupLabel] = [];
-      const wait = cooldownWaits.get(id);
+      // Its own cooldown or one its rule waits on.
+      const wait = Math.max(cooldownWaits.get(id) ?? 0, ContextManager.cooldownRemaining(preCastState, selectedUnit, m.name || id));
       groupsMap[groupLabel].push({ id, name: `${labelFor(m, id, groupLabel)}${wait ? ` (waits ${wait.toFixed(2)}s)` : ''}`, priority: m.priority });
     });
 

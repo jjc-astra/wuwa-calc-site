@@ -2148,6 +2148,8 @@ export class TimelineEngineClass {
     // @Target is an alias of @Enemy.
     if (targetStr === '@Enemy' || targetStr === '@Target') return ['Enemy'];
     if (targetStr === '@Active') return ['Active'];
+    // The unit on field as it applies; unlike @Active, the buff stays with them.
+    if (targetStr === '@OnField') return [activeRows?.[currentIndex]?.unit || unitName];
     if (targetStr === '@Next') {
       if (activeRows && currentIndex + 1 < activeRows.length) return [activeRows[currentIndex + 1].unit];
       return ['Next'];
