@@ -18,8 +18,8 @@ const MAX_SCALING_SWAPS = 2;
 const MAX_CRIT_SWAPS = 4;
 const ER_SUBSTAT = Number(defaultRoll(ER));
 const ER_MAIN_STAT = MAIN_STAT_VALUES[3][ER];
-// A shortfall this small isn't worth a substat.
-const ER_TOLERANCE = 0.05;
+// Float noise only: any real shortfall leaves the rotation unplayable.
+const ER_TOLERANCE = 1e-6;
 
 // ER a build holds: 3-cost main stats and substats.
 interface ErStep { mains: number; substats: number }
@@ -61,14 +61,18 @@ export function erScalingOf(unit: string): ErScaling | null {
 }
 
 /**
- * ER options, fewest 3-cost mains first: as many substats as a unit gives up (supports 1 + 4, others
- * 3), then a 3-cost main and substats again. On the last main, one substat more; two for units scaling
- * with ER. `defaultMains`: 3-costs the build has on ER anyway.
+ * ER options, fewest 3-cost mains first, up to every 3-cost on ER: as many substats as a unit gives up
+ * (supports 1 + 4, others 3), then a 3-cost main and substats again. With a main, one substat more;
+ * on the last main, two for units scaling with ER. `defaultMains`: 3-costs the build has on ER anyway.
  */
 function erSteps(cost3Count: number, defaultMains: number, scaling: ErScaling | null): ErStep[] {
   const upTo = (n: number) => Array.from({ length: n + 1 }, (_, i) => i);
-  const last = Math.max(defaultMains, scaling ? cost3Count : Math.min(1, cost3Count));
-  const substatsWith = (mains: number) => (scaling?.support ? 1 + MAX_CRIT_SWAPS : mains === last ? MAX_ER_SUBSTATS + (scaling ? 2 : 1) : MAX_ER_SUBSTATS);
+  const last = Math.max(defaultMains, cost3Count);
+  const substatsWith = (mains: number) => {
+    if (scaling?.support) return 1 + MAX_CRIT_SWAPS;
+    if (scaling) return mains === last ? MAX_ER_SUBSTATS + 2 : MAX_ER_SUBSTATS;
+    return mains > 0 ? MAX_ER_SUBSTATS + 1 : MAX_ER_SUBSTATS;
+  };
   return upTo(last).slice(defaultMains).flatMap(mains => upTo(substatsWith(mains)).map(substats => ({ mains, substats })));
 }
 
@@ -116,7 +120,8 @@ function withErStep(slot: TeamSlot, build: RecommendedBuild, step: ErStep, { sup
 // What the slot could wear for the ER it needs; more than one is settled by the team's DPS.
 // - most units: the first step that holds it
 // - supports scaling with ER: each way of reaching their cap (by 3-cost mains)
-// - units scaling only themselves: every step from there to their cap, with the ER main on either 3-cost
+// - units scaling only themselves: every step from there to their cap, with the ER main on either 3-cost;
+//   ER past what they need stays only if it raises the DPS
 // `keepMains`: main stats stay as they are.
 function erOptions(slot: TeamSlot, requirement: EnergyRequirement | undefined, keepMains = false): TeamSlot[] {
   const build = slot.character ? recommendedBuildFor(slot.character, slot.mode) : undefined;
@@ -163,8 +168,9 @@ async function settleOptions(start: BuildRun, options: TeamSlot[][], calculate: 
 
 /**
  * Runs a rotation on default builds: recommended substats and R1, everything else as submitted, and
- * the Energy Regen each unit needs here. Supports scaling with ER reach their cap; units scaling only
- * themselves go towards theirs only while it raises the team's 2-minute DPS.
+ * the Energy Regen each unit needs here (up to every 3-cost on ER). Supports whose ER scales the team's
+ * buffs reach their cap; units scaling only themselves go towards theirs only while it raises the
+ * team's 2-minute DPS.
  */
 export async function runOnDefaultBuilds({ team, ...run }: CalcInput): Promise<BuildRun> {
   await DataLoader.loadTeamMechanics(team);
