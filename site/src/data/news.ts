@@ -19,6 +19,10 @@ export const MAX_NEWS = 8;
 
 export const NEWS: NewsItem[] = [
   {
+    date: '2026-12-18', kind: 'improved', title: 'Clearer combo warnings', view: 'calculator',
+    text: "When a move can't combo, its warning now says what's missing, like the move it needs first or a buff it needs."
+  },
+  {
     date: '2026-12-16', kind: 'improved', title: 'New card look', view: 'guide',
     text: 'Characters, weapons and echoes have new cards, with each character in their own colors.'
   },

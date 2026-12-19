@@ -11,7 +11,7 @@ import { asDslResult, castModifiers as castModifiersOf, castRule, scopedKey, eve
 import { MechanicKey, SYSTEM_NAMESPACE } from '../utils/MechanicKey';
 import { CommonUtils } from '../utils/Common';
 import { teamCharacters } from '../utils/TeamUtils';
-import { DSLParser } from './dsl/dslParser';
+import { DSLParser, NAMESPACE_REF } from './dsl/dslParser';
 import { ContextManager } from './ContextManager';
 import { markBuffsChanged } from './CombatCalculator';
 import { EventManager, ALWAYS_SOURCE, ALWAYS_CHECK } from './EventManager';
@@ -121,6 +121,26 @@ const WAIT_HORIZON = secondsToFrames(3);
 const COOLDOWN_WARNING_TAIL = '(on cooldown).';
 /** A cooldown wait warning: the move is just late, not impossible. */
 export const isCooldownWarning = (msg: string): boolean => msg.endsWith(COOLDOWN_WARNING_TAIL);
+
+// "@Hiyuki(Present Self 1)" -> "Present Self 1"; drops "@Self.".
+const plainRule = (text: string): string => text.replace(NAMESPACE_REF, (_, _ns, name) => name.trim()).replace(/@Self\./g, '').trim();
+
+// Tune Break Ready missing: its own warning, not a combo one.
+const TUNE_PROMPT_MISSING = 'Tune Break prompt not available';
+
+// A false part of a cast rule as what's missing: "needs X", "blocked by X", "needs A or B first, not C".
+function missingPart(part: string, prev: string): string {
+  const prevs = (/^ANY\(/i.test(part) ? DSLParser._splitArgs(part.slice(4, -1)) : [part]).map(arg => arg.match(/^@Self\.PrevAction\s*==\s*(.+)$/i)?.[1]);
+  if (prevs.every(Boolean)) {
+    const names = prevs.map(ref => plainRule(ref!));
+    return `needs ${names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names.at(-1)}` : names[0]} first, not ${prev}`;
+  }
+  const buff = part.match(/^(!?)@Self\.HasBuff\((.+)\)$/i);
+  if (buff && !buff[1] && plainRule(buff[2]) === 'Tune Break Ready') return TUNE_PROMPT_MISSING;
+  if (buff) return `${buff[1] ? 'blocked by' : 'needs'} ${plainRule(buff[2])}`;
+  if (/^@Move\.IsNextInCombo$/i.test(part)) return 'not next in combo';
+  return `needs ${plainRule(part)}`;
+}
 
 export class TimelineEngineClass {
   damageQueue: QueuedHit[] = [];
@@ -663,7 +683,7 @@ export class TimelineEngineClass {
       const cooldownWarning = this._cooldownWaitWarning(row, moveName);
       if (cooldownWarning) warnings.push(cooldownWarning);
       (row.warningMsgs || []).forEach((msg: string) => {
-        if (/^Combo requirement not met/.test(msg) || /out of the required .* (Resonance Energy|Forte \d+|Tune)/.test(msg)) {
+        if (/^Combo requirement not met/.test(msg) || msg.startsWith(TUNE_PROMPT_MISSING) || /out of the required .* (Resonance Energy|Forte \d+|Tune)/.test(msg)) {
           warnings.push(`${moveName}: ${msg}`);
         }
       });
@@ -1675,6 +1695,15 @@ export class TimelineEngineClass {
     return holder._compiledRule.evaluate(ContextManager.buildContext(currentData, unit, team), unit);
   }
 
+  // What a failed cast rule is missing, for its warning; empty when no single part explains it.
+  _ruleFailure(holder: { _compiledRule?: any }, rule: string, currentData: any, team: any[], events: RuleEvent[]): string {
+    const unit = currentData.unit;
+    if (holder._compiledRule && !ruleEventsMatch(holder._compiledRule, events, unit)) return 'trigger didn\'t fire';
+    const ctx: any = ContextManager.buildContext(currentData, unit, team);
+    const prev = ctx.self?.prevAction ? MechanicKey.parse(ctx.self.prevAction).name : 'nothing';
+    return DSLParser.failingParts(rule, ctx, unit).map(part => missingPart(part, prev)).join('; ');
+  }
+
   // Hold cursor physics and target window (0/0 for clamp).
   _resolveHoldCursor(config: HoldConfig, currentData: any, team: any[]): { config: HoldConfig; mode: string; speed: number; maxVal: number; center: number; size: number } {
     const defaults = MECHANICS_NOTATION.HOLD_DEFAULTS;
@@ -1916,7 +1945,8 @@ export class TimelineEngineClass {
       const passed = this._evaluateRule(moveData, ownRule, currentData, currentData.unit, team, ownEvents);
       // Only when nothing more specific explains the failure.
       if (passed !== null && !passed && errors.length === 0 && warnings.length === 0) {
-        warnings.push(`Combo requirement not met for ${moveName}.`);
+        const why = this._ruleFailure(moveData, ownRule, currentData, team, ownEvents);
+        warnings.push(why === TUNE_PROMPT_MISSING ? `${why}.` : `Combo requirement not met for ${moveName}${why ? `: ${why}` : ''}.`);
       }
     }
 
