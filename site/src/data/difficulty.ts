@@ -27,6 +27,8 @@ export const PRESS_STYLES = {
   release: { points: 6, label: 'Timed release' },
   swap: { points: 6, label: 'Quickswap into another move' },
   swapCancel: { points: 8, label: 'Swap into a cancel' },
+  // The move that cuts a jump on frame 0 (jump cancel cancel); the jump scores as a jump cancel.
+  jcc: { points: 9, label: 'Jump cancel cancel (JCC)' },
   comboSwap: { points: 9, label: 'Swap back mid-combo' },
   tightComboSwap: { points: 15, label: 'Tight swap back mid-combo' }
 } as const satisfies Record<string, { points: number; label: string }>;

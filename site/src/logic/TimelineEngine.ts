@@ -252,7 +252,7 @@ export class TimelineEngineClass {
       currentData.timelineEvents = [];
       currentData.enemyLevel = enemyConfig.level;
       currentData.enemyRes = enemyConfig.res;
-      const prevData = i > 0 ? activeRows[i - 1] : this._getDefaultData(team[0]?.character);
+      const prevData = i > 0 ? activeRows[i - 1] : this._startData(activeRows, team);
       // Until this row casts, the previous unit is still on field.
       this._preCastOnField = prevData.unit || undefined;
 
@@ -321,15 +321,18 @@ export class TimelineEngineClass {
       const isIntroCast = !!dbMove.castTypes?.includes('Intro');
       const swappedOut = lastRowByUnit[currentData.unit];
       const introCutsSwappedOut = isIntroCast && !!swappedOut && busyUntil > accumulatedTime;
+      // Rows cast alongside the previous move don't wait out the unit's own animation, or cut it.
+      const castsAlongside = currentData.timing === 'Simultaneous' && i > 0;
       // Swapback cancel: cut the off-field move at its cancel point, or now if past.
-      const cutsSwappedOut = swappedOut?._swapCancelAt !== undefined && busyUntil > accumulatedTime && !isOutroCast && !isIntroCast;
+      const cutsSwappedOut = swappedOut?._swapCancelAt !== undefined && busyUntil > accumulatedTime && !isOutroCast && !isIntroCast
+        && !castsAlongside && !dbMove.simultaneous;
       // Off-field motion stops: paused time on top of its own animation.
       const swappedOutPaused = swappedOut ? Math.max(0, busyUntil - (swappedOut.timeStart + swappedOut.animationCommitment)) : 0;
       if (cutsSwappedOut) {
         // They push the cancel point back too.
         busyUntil = Math.min(busyUntil, Math.max(accumulatedTime, swappedOut.timeStart + swappedOut._swapCancelAt + swappedOutPaused));
       }
-      if (busyUntil > accumulatedTime && !isOutroCast && !isIntroCast) {
+      if (busyUntil > accumulatedTime && !isOutroCast && !isIntroCast && !castsAlongside) {
         wBusy = busyUntil - accumulatedTime;
       }
 
@@ -358,9 +361,8 @@ export class TimelineEngineClass {
       }
 
       // The previous row's reaction time, reported here: it's spent before this move.
-      const isParallel = currentData.timing === 'Simultaneous' && i > 0;
-      const cutReaction = !isParallel ? this._cutReaction : null;
-      if (!isParallel) this._cutReaction = null;
+      const cutReaction = !castsAlongside ? this._cutReaction : null;
+      if (!castsAlongside) this._cutReaction = null;
 
       // Reacting to a gate the next input couldn't be mashed through.
       const reactionWait = this._gateReaction(currentData, accumulatedTime, wCD, accumulatedTime + finalWaitTime, team);
@@ -456,6 +458,7 @@ export class TimelineEngineClass {
       currentData.freezeTime = timings.freezeTime;
       currentData.freezeStart = timings.freezeStart;
       currentData.motionStop = timings.motionStop;
+      currentData.motionStopStart = timings.motionStopStart;
       currentData.damageTimeframe = timings.damageTimeframe;
       currentData.hitFrameOverrides = timings.hitFrameOverrides;
       currentData.allowedHits = timings.allowedHits;
@@ -472,15 +475,17 @@ export class TimelineEngineClass {
       }
 
       if (currentData.timing === 'Simultaneous' && i > 0) {
-        // Unset: starts with the previous move.
-        currentData.manualOffset ??= -timings.baseDuration;
+        // Offset from the end of the previous move; unset (or before its start): starts with it.
         const baseTimeStart = prevData.timeStart + prevData.duration + finalWaitTime;
         const baseGameTimeStart = prevData.gameTimeStart + prevData.gameTimePassed + finalWaitTime;
-        if (baseTimeStart + currentData.manualOffset < prevData.timeStart) {
+        if (currentData.manualOffset === undefined || baseTimeStart + currentData.manualOffset <= prevData.timeStart) {
           currentData.manualOffset = prevData.timeStart - baseTimeStart;
+          currentData.timeStart = prevData.timeStart;
+          currentData.gameTimeStart = prevData.gameTimeStart;
+        } else {
+          currentData.timeStart = baseTimeStart + currentData.manualOffset;
+          currentData.gameTimeStart = baseGameTimeStart + currentData.manualOffset;
         }
-        currentData.timeStart = baseTimeStart + currentData.manualOffset;
-        currentData.gameTimeStart = baseGameTimeStart + currentData.manualOffset;
         currentData.totalRealTimeCost = currentData.duration;
         currentData.totalGameTimeCost = currentData.gameTimePassed;
       } else {
@@ -723,6 +728,11 @@ export class TimelineEngineClass {
   }
 
   // `mainUnit`: on-field before row 0.
+  // Before the first row: its unit is already on field, so starting on any slot isn't a swap.
+  _startData(activeRows: any[], team: any[]): any {
+    return this._getDefaultData(activeRows.find(row => row.unit)?.unit || team[0]?.character);
+  }
+
   _getDefaultData(mainUnit: string = ''): any {
     return {
       unit: mainUnit, action: '', timing: 'Auto', offset: 0,
@@ -903,14 +913,18 @@ export class TimelineEngineClass {
   ): void {
     const motionStop = currentData.motionStop || 0;
     if (motionStop <= 0) return;
-    const visibleFrames = toFrames(motionStop - frozenFramesWithin(motionStop, currentData.freezeStart || 0, currentData.freezeTime || 0));
+    // From motionStopStart frames into the move.
+    const start = currentData.motionStopStart || 0;
+    const pauseAt = currentData.timeStart + start;
+    const freeze = (span: number) => frozenFramesWithin(span, currentData.freezeStart || 0, currentData.freezeTime || 0);
+    const visibleFrames = toFrames(motionStop - (freeze(start + motionStop) - freeze(start)));
     for (const [unit, latestRow] of Object.entries(lastRowByUnit)) {
       if (unit === currentData.unit) continue;
       const animation = animationByUnit[unit];
-      const isAnimating = !!animation && animation.end > currentData.timeStart;
+      const isAnimating = !!animation && animation.end > pauseAt;
       const hasPendingHits = this.damageQueue.some(hit => hit.origin.caster === unit);
       if (!isAnimating && !hasPendingHits) continue;
-      if ((unitBusyUntil[unit] || 0) > currentData.timeStart) unitBusyUntil[unit] += motionStop;
+      if ((unitBusyUntil[unit] || 0) > pauseAt) unitBusyUntil[unit] += motionStop;
       // Extends the paused move and its unit's lock.
       if (isAnimating) {
         animation.end += motionStop;
@@ -918,9 +932,17 @@ export class TimelineEngineClass {
       }
       if (visibleFrames > 0) {
         const row = isAnimating ? animation.row : latestRow;
-        (row.motionStopPauses ||= []).push({ gameTime: currentData.gameTimeStart, frames: visibleFrames, by: currentData.unit, moveName: currentData.moveName });
+        (row.motionStopPauses ||= []).push({ gameTime: currentData.gameTimeStart + start - freeze(start), frames: visibleFrames, by: currentData.unit, moveName: currentData.moveName });
       }
     }
+  }
+
+  // The next row past this unit's simultaneous ones (cast alongside its move).
+  _nextCastRow(currentData: any): any {
+    let row = currentData.nextRow;
+    const isSimultaneous = (r: any) => r.timing === 'Simultaneous' || !!(r.action && this._getModifiedMoveData(r.action)?.simultaneous);
+    while (row?.unit === currentData.unit && isSimultaneous(row) && row.nextRow) row = row.nextRow;
+    return row;
   }
 
   _resolveTimings(currentData: any, moveData: MechanicNode, team: any[]): any {
@@ -932,6 +954,7 @@ export class TimelineEngineClass {
     const freezeTime = resolveFrames(moveData.freezeTime, toFrames(0));
     const freezeStart = resolveFrames(moveData.freezeStart, toFrames(0));
     const motionStop = resolveFrames(moveData.motionStop, toFrames(0));
+    const motionStopStart = resolveFrames(moveData.motionStopStart, toFrames(0));
     // Swaps go by the no-swap lock (swapTiming), never by cancel timings.
     const swapDuration = toFrames(Math.max(resolveFrames(moveData.swapTiming, toFrames(0)), GAME_DEFAULTS.swapTime));
     const hitCount = Array.isArray(moveData.hitMults) ? moveData.hitMults.length : 0;
@@ -941,15 +964,17 @@ export class TimelineEngineClass {
 
     // No rule: next move must outrank this one on a different input (as each row cast it). Swaps aren't cancels.
     const ownBinding = bindingKey(currentData);
-    // An Outro is the swap itself.
-    const isNextSwapOut = !moveData.castTypes?.includes('Outro') && !!nextRow?.unit
-      && (nextRow.unit !== unitName || !!nextMoveData?.castTypes?.includes('Outro'));
+    // An Outro is the swap itself. The unit's simultaneous rows (echoes cast alongside) don't end the move: look past them.
+    const castNext = this._nextCastRow(currentData);
+    const castNextMove = castNext === nextRow ? nextMoveData : castNext?.action ? this._getModifiedMoveData(castNext.action) : null;
+    const isNextSwapOut = !moveData.castTypes?.includes('Outro') && !!castNext?.unit
+      && (castNext.unit !== unitName || !!castNextMove?.castTypes?.includes('Outro'));
     // `other` (cast with `otherBinding`) outranks this move `time` frames in, on a different input.
     const outranksAt = (other: MechanicNode | null, otherBinding: InputBinding | null, otherUnit: string, time: number) => !!other
       && bindingKey(otherBinding) !== ownBinding
       && this._resolvePriority(other, currentData, otherUnit, team) > this._priorityAt(moveData, time, currentData, unitName, team);
-    const nextBinding = resolveRowBinding(nextMoveData, nextRow || {}, nextRow?.unit === unitName && currentData.timing !== 'Simultaneous' ? currentData : null);
-    const nextCancelsAt = (time: number) => !isNextSwapOut && outranksAt(nextMoveData, nextBinding, nextRow?.unit, time);
+    const nextBinding = resolveRowBinding(castNextMove, castNext || {}, castNext?.unit === unitName && currentData.timing !== 'Simultaneous' ? currentData : null);
+    const nextCancelsAt = (time: number) => !isNextSwapOut && outranksAt(castNextMove, nextBinding, castNext?.unit, time);
     // Reaction time for a cut into `other`: none when its input can be mashed early.
     const resist = this._priorityAt(moveData, 0, currentData, unitName, team);
     const reactsInto = (other: MechanicNode | null, otherBinding: InputBinding | null, otherUnit: string): boolean =>
@@ -960,10 +985,9 @@ export class TimelineEngineClass {
     const cutsEarly = (other: MechanicNode | null, otherBinding: InputBinding | null, otherUnit: string, end: number) =>
       [0, ...sortedPrioritySteps(moveData).map(s => s.time)].some(t => t < end && outranksAt(other, otherBinding, otherUnit, t));
     // Simultaneous rows (echoes cast alongside) don't count as the next input.
-    let reactRow = nextRow;
-    while (reactRow?.timing === 'Simultaneous') reactRow = reactRow.nextRow;
-    const reactMove = reactRow === nextRow ? nextMoveData : reactRow?.action ? this._getModifiedMoveData(reactRow.action) : null;
-    const reactBinding = reactRow === nextRow ? nextBinding : resolveRowBinding(reactMove, reactRow || {}, reactRow?.unit === unitName ? currentData : null);
+    const reactRow = castNext;
+    const reactMove = castNextMove;
+    const reactBinding = nextBinding;
     const nextReacts = reactsInto(reactMove, reactBinding, reactRow?.unit);
     const nextReaction = nextReacts ? this._reactionFrames : toFrames(0);
     // Full into a ready input that would cut it: timed against the end, so the reaction time.
@@ -977,18 +1001,18 @@ export class TimelineEngineClass {
     const fullReaction = fullReacts ? this._reactionFrames : toFrames(0);
 
     // A cancel rule is checked against the events its cancel fires: the next row's cast (and swap).
-    const nextEvents = nextRow?.action && nextMoveData ? rowStartEvents(nextRow.action, nextMoveData, nextRow.unit, unitName) : [];
+    const nextEvents = castNext?.action && castNextMove ? rowStartEvents(castNext.action, castNextMove, castNext.unit, unitName) : [];
     const cancelRulePasses = (ct: any, events: RuleEvent[]): boolean =>
       !!(this._evaluateRule(ct, ct.triggerRule, currentData, currentData.unit, team, events) ?? false);
 
     // `time`: the cancel frame; `at`: when the row ends, after the reaction time.
-    const validCancels: Array<{ index: number; time: Frames; at: Frames; hits: number; reaction?: Frames }> = [];
+    const validCancels: Array<{ index: number; time: Frames; at: Frames; hits: number; reaction?: Frames; jcc?: boolean }> = [];
     if (!isNextSwapOut && moveData.cancelTimings && moveData.cancelTimings.length > 0) {
       moveData.cancelTimings.forEach((ct, idx) => {
         const isValid = !ct.triggerRule || ct.triggerRule.trim() === ''
           ? nextCancelsAt(ct.time)
           : cancelRulePasses(ct, nextEvents);
-        if (isValid) validCancels.push({ index: idx, time: ct.time, at: toFrames(ct.time + nextReaction), hits: ct.hits !== undefined ? ct.hits : Infinity, reaction: nextReaction });
+        if (isValid) validCancels.push({ index: idx, time: ct.time, at: toFrames(ct.time + nextReaction), hits: ct.hits !== undefined ? ct.hits : Infinity, reaction: nextReaction, jcc: !!ct.jcc });
       });
     }
     // A priority drop opens a cancel for anything that now outranks the move.
@@ -1002,16 +1026,17 @@ export class TimelineEngineClass {
     // Swap + Cancel: swap out, then the unit's next move cancels this one off-field.
     const returnAction = isNextSwapOut && unitName ? currentData.nextUnitActions?.[unitName] : undefined;
     const returnMoveData = returnAction ? this._getModifiedMoveData(returnAction) : null;
-    // The window's rule adds to the priority check rather than replacing it.
+    // A window's rule replaces the priority check, as for on-field cancels.
     const swapCancels: Array<{ index: number; time: Frames; at: Frames; hits: number }> = [];
     if (isNextSwapOut && returnMoveData && moveData.cancelTimings) {
       // The swap out, then the returning move's cast.
-      const swapCancelEvents = [...nextEvents, ...rowStartEvents(returnAction, returnMoveData, unitName, nextRow.unit)];
+      const swapCancelEvents = [...nextEvents, ...rowStartEvents(returnAction, returnMoveData, unitName, castNext.unit)];
       const returnBinding = resolveRowBinding(returnMoveData, {}, null);
       const returnReaction = reactionInto(returnMoveData, returnBinding, unitName);
       moveData.cancelTimings.forEach((ct, idx) => {
-        const isValid = outranksAt(returnMoveData, returnBinding, unitName, ct.time) && (!ct.triggerRule || ct.triggerRule.trim() === ''
-          || cancelRulePasses(ct, swapCancelEvents));
+        const isValid = !ct.triggerRule || ct.triggerRule.trim() === ''
+          ? outranksAt(returnMoveData, returnBinding, unitName, ct.time)
+          : cancelRulePasses(ct, swapCancelEvents);
         if (isValid) swapCancels.push({ index: idx, time: ct.time, at: toFrames(ct.time + returnReaction), hits: ct.hits !== undefined ? ct.hits : Infinity });
       });
     }
@@ -1055,6 +1080,12 @@ export class TimelineEngineClass {
         title: `Cancel at Hit ${capConcertoHitIdx + 1} (${formatFramesAsSeconds(getHitTimeOffset(capConcertoHitIdx))}) the frame Concerto reaches max`
       });
     }
+    // JCC: after a jump that cut the unit's last move at a cancel window marked jcc, the follow-up can cut the
+    // jump on frame 0, before lift-off (jump, basic or buffered heavy, then the next move).
+    const prevCast = currentData.prevRow?.unit === unitName ? currentData.prevRow : null;
+    const isJump = currentData.action === MechanicKey.build(SYSTEM_NAMESPACE, 'Jump');
+    const canJcc = isJump && !!prevCast?._jccWindow && !isNextSwapOut && castNext?.unit === unitName;
+    if (canJcc) availableTimings.push({ val: 'JCC', label: 'JCC', title: 'The next move cuts the jump on frame 0, before lift-off' });
     validCancels.forEach((vc, i) => {
       const label = validCancels.length === 1 ? 'Cancel' : `Cancel ${i + 1}`;
       const title = `Duration: ${formatFramesAsSeconds(vc.at)}` + (vc.hits !== Infinity ? ` | Hits: ${vc.hits}` : ` | All Hits`);
@@ -1065,6 +1096,18 @@ export class TimelineEngineClass {
       const title = `Swap out at ${formatFramesAsSeconds(swapDuration)}; swapped back, ${returnMoveData?.name ?? 'the next move'} cancels what's left of it at ${formatFramesAsSeconds(sc.at)} or on the swap back, if later`;
       availableTimings.push({ val: `SwapCancel_${sc.index}`, label, title });
     });
+    // Into the Outro: optionally swap on the move's last hit instead of right away (or at the hit filling Concerto).
+    const nextIsOutro = !!castNextMove?.castTypes?.includes('Outro') && castNext?.unit === unitName;
+    const outroLastHitAt = nextIsOutro && freezeTime === 0 && hitCount > 0 && capConcertoHitIdx < hitCount - 1
+      && outranksAt(castNextMove, nextBinding, unitName, getHitTimeOffset(hitCount - 1))
+      ? getHitTimeOffset(hitCount - 1) : undefined;
+    if (outroLastHitAt !== undefined) {
+      availableTimings.push({
+        val: 'Outro_LastHit',
+        label: 'Outro at Last Hit',
+        title: `Swap into the Outro on the last hit, at ${formatFramesAsSeconds(toFrames(Math.max(outroLastHitAt + this._reactionFrames, swapDuration)))} (or the swap time, if later), instead of right away`
+      });
+    }
     const instantCancelTime = toFrames(GAME_DEFAULTS.instantCancelTime);
     // Any move the next one can cancel, with or without authored cancel windows.
     const canInstantCancel = validCancels.length > 0 || nextCancelsAt(instantCancelTime);
@@ -1085,7 +1128,7 @@ export class TimelineEngineClass {
     if (moveData.simultaneous) {
       currentData.availableTimings = availableTimings.filter(t => t.val === 'Simultaneous');
       return {
-        baseDuration: actionDuration, duration: 0, animationCommitment: 0, gameTimePassed: 0, freezeTime: 0, freezeStart: 0, motionStop,
+        baseDuration: actionDuration, duration: 0, animationCommitment: 0, gameTimePassed: 0, freezeTime: 0, freezeStart: 0, motionStop, motionStopStart,
         damageTimeframe: { start: tfStart, end: tfEnd }, hitFrameOverrides, allowedHits: hitCount
       };
     }
@@ -1102,12 +1145,15 @@ export class TimelineEngineClass {
       return stance;
     };
     // The unit's own next move needs a stance this cut must leave it in.
-    const nextStanceReq = nextRow?.unit === unitName && nextMoveData?.stanceReq !== 'Any' ? nextMoveData?.stanceReq : undefined;
+    const nextStanceReq = castNext?.unit === unitName && castNextMove?.stanceReq !== 'Any' ? castNextMove?.stanceReq : undefined;
     const keepsNextStance = (time: number) => !nextStanceReq || stanceAt(time) === nextStanceReq;
 
     let autoCancelTime = actionDuration;
     let autoAllowedHits = hitCount;
     let autoReaction = toFrames(0);
+    // Cut at a cancel window marked jcc: the jump after it can be cut on frame 0.
+    let autoJcc = false;
+    let jccWindow = false;
     // Only cancels that, with the reaction time, still end before the full move (and its reaction).
     const fullHitCancels = validCancels.filter(vc => vc.hits >= hitCount && vc.at < actionDuration + fullReaction && keepsNextStance(vc.time));
     if (fullHitCancels.length > 0) {
@@ -1115,6 +1161,7 @@ export class TimelineEngineClass {
       autoCancelTime = quickest.at;
       autoAllowedHits = quickest.hits;
       autoReaction = quickest.reaction ?? toFrames(0);
+      autoJcc = !!quickest.jcc;
     }
 
     let duration = actionDuration;
@@ -1126,22 +1173,58 @@ export class TimelineEngineClass {
     let reactionCause = 'cancel timing';
     // Cut at `time` (`react` of it the reaction) with `hits` landed. Swapped-out animations play out off-field.
     const cutAt = (time: Frames, hits: number, react = toFrames(0)) => { duration = time; animationCommitment = time; finalHits = hits; reaction = react; };
-    const swapOut = (swapAt: Frames) => { duration = swapAt; animationCommitment = actionDuration; finalHits = hitCount; };
     let swapCancelAt: Frames | undefined;
+    const swapOut = (swapAt: Frames) => {
+      duration = swapAt;
+      // swapEndsMove: the swap ends it; hits after it don't land.
+      animationCommitment = moveData.swapEndsMove ? swapAt : actionDuration;
+      finalHits = moveData.swapEndsMove ? hitOffsets.filter(t => t <= swapAt).length : hitCount;
+    };
     // Cap cuts react to the capping hit; later hits don't land.
     const capAt = (hitIdx: number, resource: string) => {
       cutAt(toFrames(getHitTimeOffset(hitIdx) + this._reactionFrames), hitIdx + 1, this._reactionFrames);
       reactionCause = `${resource} cap hit`;
     };
-    const cutAuto = () => cutAt(autoCancelTime, autoAllowedHits, autoReaction);
+    const cutAuto = () => { cutAt(autoCancelTime, autoAllowedHits, autoReaction); jccWindow = autoJcc; };
     // Swaps out swapTime after the capping hit, or at the swap lock if later; later hits land off-field.
     const swapOutAt = (hitIdx: number) => swapOut(toFrames(Math.max(getHitTimeOffset(hitIdx) + GAME_DEFAULTS.swapTime, swapDuration)));
     const isCancelTiming = timingType === 'Cancel' || timingType === 'Instant_Cancel' || timingType.startsWith('Cancel_');
 
+    // Into the Outro, never before a no-swap lock of the move's own (mashed through, so no swap time):
+    // - after a freeze (a Liberation): when the freeze ends, unless a later hit fills Concerto;
+    // - this move's hit fills Concerto: the gate reaction after it, as when waiting on a forte;
+    // - Concerto already full: the Outro outranks the move, so only the reaction time, not the swap time;
+    // - `atLastHit`: on the move's last hit instead, or the swap time if later.
+    // The reaction is spent here; the Outro row adds none.
+    const intoOutro = (atLastHit = false) => {
+      const ownLock = moveData.swapTiming === undefined || moveData.swapTiming === '@Default.SwapTime' ? 0 : resolveFrames(moveData.swapTiming, toFrames(0));
+      const freezeLock = freezeTime > 0 ? Math.max(ownLock, freezeStart + freezeTime) : ownLock;
+      const lock = atLastHit ? Math.max(freezeLock, swapDuration) : freezeLock;
+      const fillsAt = capConcertoHitIdx !== -1 ? getHitTimeOffset(capConcertoHitIdx) : undefined;
+      let at: number;
+      let react: number;
+      if (atLastHit && outroLastHitAt !== undefined) {
+        react = this._reactionFrames;
+        at = outroLastHitAt + react;
+        reactionCause = 'last hit';
+      } else if (fillsAt !== undefined) {
+        react = this._gateReactionFrames;
+        at = fillsAt + react;
+        reactionCause = 'Concerto gate';
+      } else {
+        react = freezeTime > 0 ? 0 : this._reactionFrames;
+        at = react;
+        reactionCause = 'Outro priority';
+      }
+      if (at <= lock) { at = lock; react = 0; }
+      swapOut(toFrames(at));
+      reaction = toFrames(react);
+    };
+
     if (timingType === 'Auto') {
-      if (nextMoveData?.castTypes?.includes('Outro') && capConcertoHitIdx !== -1) {
-        swapOutAt(capConcertoHitIdx);
-        currentData._autoTimingChoice = 'Concerto';
+      if (nextIsOutro) {
+        intoOutro();
+        currentData._autoTimingChoice = capConcertoHitIdx !== -1 ? 'Concerto' : 'Swap';
       } else if (isNextSwapOut) {
         swapOut(swapDuration);
         currentData._autoTimingChoice = 'Swap';
@@ -1149,6 +1232,8 @@ export class TimelineEngineClass {
         cutAuto();
         currentData._autoTimingChoice = 'Cancel';
       }
+    } else if (timingType === 'Outro_LastHit' && nextIsOutro) {
+      intoOutro(true);
     } else if (timingType === 'Swap') {
       swapOut(swapDuration);
     } else if (timingType.startsWith('SwapCancel_')) {
@@ -1159,19 +1244,24 @@ export class TimelineEngineClass {
     } else if (isNextSwapOut && isCancelTiming) {
       // Swaps wait for the swap lock, not cancel timings.
       swapOut(swapDuration);
+    } else if (timingType.startsWith('Cap_Concerto') && nextIsOutro) {
+      intoOutro();
     } else if (timingType.startsWith('Cap_')) {
       if (isNextSwapOut) swapOutAt(parseInt(timingType.split('_')[2], 10));
       else capAt(parseInt(timingType.split('_')[2], 10), timingType.split('_')[1]);
     } else if (timingType.startsWith('Cancel_')) {
       const ct = validCancels.find(vc => vc.index === parseInt(timingType.split('_')[1], 10));
-      if (ct) cutAt(ct.at, ct.hits, ct.reaction);
+      if (ct) { cutAt(ct.at, ct.hits, ct.reaction); jccWindow = !!ct.jcc; }
       else cutAuto();
+    } else if (timingType === 'JCC' && canJcc) {
+      cutAt(toFrames(0), 0);
     } else if (timingType === 'Instant_Cancel' && canInstantCancel) {
       cutAt(instantCancelTime, 0);
     } else if (timingType === 'Cancel') {
-      if (validCancels.length > 0) cutAt(validCancels[0].at, validCancels[0].hits, validCancels[0].reaction);
+      if (validCancels.length > 0) { cutAt(validCancels[0].at, validCancels[0].hits, validCancels[0].reaction); jccWindow = !!validCancels[0].jcc; }
       else cutAuto();
     }
+    currentData._jccWindow = jccWindow;
 
     const isFull = duration === actionDuration && animationCommitment === actionDuration;
     if (isFull) {
@@ -1191,6 +1281,7 @@ export class TimelineEngineClass {
       freezeTime,
       freezeStart,
       motionStop,
+      motionStopStart,
       damageTimeframe: { start: tfStart, end: tfEnd },
       hitFrameOverrides,
       allowedHits: finalHits,
@@ -1848,17 +1939,18 @@ export class TimelineEngineClass {
   _evaluateMechanics(currentData: any, activeTeam: string[], activeRows: any[], currentIndex: number, team: any[], dbMove: MechanicNode): void {
     const unitName = currentData.unit;
     const moveData = dbMove;
-    const prevData = currentIndex > 0 ? activeRows[currentIndex - 1] : this._getDefaultData(team[0]?.character);
+    const prevData = currentIndex > 0 ? activeRows[currentIndex - 1] : this._startData(activeRows, team);
     const startValues = this._deltaMeasures.map(m => m.read(currentData, unitName));
     // Hits landing during the wait aren't in the window measured below.
     const credits = { adj: {} as Record<string, number>, done: false };
     this._deltaCredits.set(currentData, credits);
 
-    // Motion stop delays other units' pending hits.
+    // Motion stop delays other units' pending hits from its start on.
     const motionStop = currentData.motionStop || 0;
     if (motionStop > 0) {
+      const pauseAt = this.currentGlobalRealTime + (currentData.motionStopStart || 0);
       this.damageQueue.forEach(queuedHit => {
-        if (queuedHit.origin.caster !== unitName) queuedHit.executeAt += motionStop;
+        if (queuedHit.origin.caster !== unitName && queuedHit.executeAt >= pauseAt) queuedHit.executeAt += motionStop;
       });
       this.damageQueue.sort((a, b) => a.executeAt - b.executeAt);
     }
@@ -1980,7 +2072,9 @@ export class TimelineEngineClass {
     if (prevWasOutro && currentData.unit === prevData.unit) {
       errors.push('The next move after an outro must be on a different unit.');
     }
-    if (isSwapTiming(prevData.timing) && !currIsOutro && currentData.unit === prevData.unit) {
+    // Rows cast alongside it don't count.
+    const alongside = currentData.timing === 'Simultaneous' || !!moveData.simultaneous;
+    if (isSwapTiming(prevData.timing) && !currIsOutro && !alongside && currentData.unit === prevData.unit) {
       errors.push('The next move after a swap timing must be an Outro or different unit.');
     }
     const isIntro = !!currentData.castTypes?.includes('Intro');

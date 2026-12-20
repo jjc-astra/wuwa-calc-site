@@ -19,6 +19,18 @@ export const MAX_NEWS = 8;
 
 export const NEWS: NewsItem[] = [
   {
+    date: '2026-12-20', kind: 'new', title: 'Outro at Last Hit', view: 'calculator',
+    text: 'A move before an Outro can now be set to swap on its last hit, so its full damage lands before the next character comes in.'
+  },
+  {
+    date: '2026-12-20', kind: 'new', title: 'More Hiyuki teams', view: 'rankings',
+    text: '11 new Optimized rotations for Hiyuki, with Lucilla, Lynae, Chisa, Suisui and more.'
+  },
+  {
+    date: '2026-12-19', kind: 'improved', title: 'More accurate timelines', view: 'rankings',
+    text: "Rotations can start on any character, echoes fire with the move they're cast alongside, and JCCs are supported."
+  },
+  {
     date: '2026-12-18', kind: 'improved', title: 'Clearer combo warnings', view: 'calculator',
     text: "When a move can't combo, its warning now says what's missing, like the move it needs first or a buff it needs."
   },

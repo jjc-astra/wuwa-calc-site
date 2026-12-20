@@ -123,6 +123,7 @@ export const loopEndIndexOf = (rows: any[]): number => rows.findIndex(r => r?.lo
 export const timingLabel = (row: any): string =>
   !row.timing || row.timing === 'Auto'
     ? row._autoTimingChoice ? `Auto (${row._autoTimingChoice})` : 'Auto'
+    : row.timing === 'Outro_LastHit' ? 'Outro at Last Hit'
     : String(row.timing).replace(/^SwapCancel_/, 'Swap + Cancel ').replace('_', ' ');
 
 /** Splits rows into opener, loop template and ending rows. */

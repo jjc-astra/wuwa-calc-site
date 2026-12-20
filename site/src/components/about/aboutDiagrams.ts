@@ -358,19 +358,22 @@ export const DIAGRAMS = {
       T2 -- yes --> T3["valid if it passes"]:::logic
       T2 -- no --> T4["valid if the next move outranks<br/>this one on another input"]:::logic
       T3 --> T5
-      T4 --> T5["availableTimings: Auto, Full, Swap;<br/>Cap Energy / Concerto (a hit would fill it);<br/>Cancel N (not before a swap); Simultaneous (Hold or Echo);<br/>Manual (Release with holdConfig)"]:::ui
+      T4 --> T5["availableTimings: Auto, Full, Swap;<br/>Cap Energy / Concerto (a hit would fill it);<br/>Cancel N (not before a swap);<br/>Outro at Last Hit (a later hit than any filling Concerto); Simultaneous (Hold or Echo);<br/>Manual (Release with holdConfig)"]:::ui
     end
     subgraph Pick["row.timing"]
       direction TB
       P0{"timing"}
       P0 -->|"Auto"| PA{"next row"}
-      PA -->|"Outro, and a hit<br/>fills Concerto"| PA1["swap at that hit,<br/>or the swap lock if later"]:::logic
-      PA -->|"Outro or another unit"| PA2["as Swap"]:::logic
+      PA -->|"Outro, and a hit<br/>fills Concerto"| PA1["swap the gate reaction after that hit,<br/>or at the move's own lock if later"]:::logic
+      PA -->|"Outro, Concerto<br/>already full"| PA4["swap the reaction time in (none<br/>after a freeze: when it ends),<br/>or at the move's own lock if later"]:::logic
+      PA -->|"another unit"| PA2["as Swap"]:::logic
       PA -->|"otherwise"| PA3["quickest cancel with every<br/>hit, else full duration"]:::logic
       P0 -->|"Full"| PF["full duration"]:::logic
       P0 -->|"Swap"| PS["max(swapTiming, swapTime); cancel timings<br/>never apply; its animation<br/>plays out in full off-field (a swap back<br/>finishes it on field: Animation Lock)"]:::logic
       P0 -->|"SwapCancel_N"| PSC["as Swap, but the unit's next move cuts it<br/>at cancel N, or on the swap back if later;<br/>its hits not landed by then dropped"]:::logic
       P0 -->|"Cap_*_N /<br/>Cancel_N"| PN["end at hit N /<br/>that cancel (before a swap:<br/>as Swap / swap at hit N)"]:::logic
+      P0 -->|"Outro_LastHit"| PO["as Auto into the Outro, but on the<br/>move's last hit (or the swap time, if later)"]:::logic
+      P0 -->|"JCC (Jump row)"| PJ["after a cut at a jcc cancel window:<br/>the next move cuts the jump on<br/>frame 0, before lift-off"]:::logic
     end
     subgraph Fin["result"]
       direction TB

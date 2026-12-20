@@ -77,6 +77,7 @@ export const SummaryRow: React.FC<SummaryRowProps> = ({
     ...(data.isPassive ? [{ label: 'Passive', tooltip: 'Fires automatically, not a player-cast action' }] : []),
     ...(data.isSwapInDefault ? [{ label: 'Default Swap-In', tooltip: 'Used automatically when swapping onto this unit' }] : []),
     ...(data.simultaneous ? [{ label: 'Simultaneous', tooltip: 'Always cast during another move; no animation of its own' }] : []),
+    ...(data.swapEndsMove ? [{ label: 'Swap Ends Move', tooltip: 'Swapping out ends the move early; later hits don\'t land' }] : []),
     ...(data.altInputs || []).map(b => ({ label: `or ${b.inputType ? `${b.inputType} ` : ''}${b.input}`, tooltip: 'Also accepts this input' })),
     ...(data.inputType === 'Hold' && groupSiblings?.repeat ? [{ label: '+ Repeat', tooltip: 'This Hold has a linked Repeat mechanic' }] : []),
     ...(data.inputType === 'Hold' && groupSiblings?.release ? [{ label: '+ Release', tooltip: 'This Hold has a linked Release mechanic' }] : []),
@@ -91,6 +92,7 @@ export const SummaryRow: React.FC<SummaryRowProps> = ({
   const freezeVal = resolveDefaultNum(data.freezeTime, dslEvalCtx);
   const freezeStartVal = resolveDefaultNum(data.freezeStart, dslEvalCtx);
   const motionStopVal = resolveDefaultNum(data.motionStop, dslEvalCtx);
+  const motionStopStartVal = resolveDefaultNum(data.motionStopStart, dslEvalCtx);
   const swapVal = resolveDefaultNum(data.swapTiming, dslEvalCtx);
   const priorityVal = data.isPassive ? null : resolveDefaultNum(data.priority, dslEvalCtx);
   const comboVal = resolveDefaultNum(data.comboWindow, dslEvalCtx);
@@ -101,7 +103,7 @@ export const SummaryRow: React.FC<SummaryRowProps> = ({
       tooltip: ct.triggerRule ? `Rule: ${ct.triggerRule}` : 'Cancel Timing'
     })),
     ...(freezeVal !== null ? [{ label: `Freeze ${formatNum(freezeVal)}f${freezeStartVal ? ` @${formatNum(freezeStartVal)}f` : ''}`, tooltip: freezeStartVal ? 'Freeze Time, starting at Freeze Start' : 'Freeze Time' }] : []),
-    ...(motionStopVal !== null ? [{ label: `Motion ${formatNum(motionStopVal)}f`, tooltip: 'Motion Stop' }] : []),
+    ...(motionStopVal !== null ? [{ label: `Motion ${formatNum(motionStopVal)}f${motionStopStartVal ? ` @${formatNum(motionStopStartVal)}f` : ''}`, tooltip: motionStopStartVal ? 'Motion Stop, starting at Motion Stop Start' : 'Motion Stop' }] : []),
     ...(swapVal !== null ? [{ label: `Swap ${formatNum(swapVal)}f`, tooltip: 'Swap Time' }] : []),
     ...(priorityVal !== null ? [{ label: `Prio ${formatNum(priorityVal)}`, tooltip: 'Priority' }] : []),
     ...(data.isPassive ? [] : (data.priorityTimeline || []).map(step => {

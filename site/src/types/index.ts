@@ -152,6 +152,8 @@ export interface CancelTiming {
   time: Frames;
   hits?: number;
   triggerRule?: string;
+  // A jump cutting the move here can itself be cut on frame 0 by the next move (jump cancel cancel).
+  jcc?: boolean;
   _compiledRule?: any;
 }
 
@@ -198,6 +200,8 @@ export interface MechanicNode {
   freezeStart?: Frames | string;
   // Pauses other units' moves after the cast.
   motionStop?: Frames | string;
+  // Frames into the move the motion stop begins (default 0).
+  motionStopStart?: Frames | string;
   comboWindow?: Frames | string;
   stanceReq?: 'Any' | 'Grounded' | 'Midair';
   // Read through getStanceChanges.
@@ -226,6 +230,8 @@ export interface MechanicNode {
   hitCondition?: string;
   // Always cast in parallel with another move: no animation, only hit timings (some echoes).
   simultaneous?: boolean;
+  // Swapping out ends the move early: hits after the swap don't land.
+  swapEndsMove?: boolean;
   // A System passive that acts as the unit whose event fires it -- its @Self, and what it applies -- not as System.
   actsForUnit?: boolean;
   _compiledRule?: any;

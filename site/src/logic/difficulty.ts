@@ -130,6 +130,8 @@ function pressesOf(rows: any[]): { presses: Press[]; seconds: number; field: Dif
       const hits = DataLoader.mechanicsDB[prev.action]?.hitMults?.length ?? 0;
       if (prev.timing === 'Instant_Cancel' && swapInAlone) style = 'instantSwapIn';
       else if (row.inputType === 'Release') style = 'release';
+      // The follow-up that cuts a jump on frame 0.
+      else if (prev.timing === 'JCC') style = 'jcc';
       else if (row._reactGate) style = 'gate';
       // Waited out with nothing else on the button.
       else if (row.waitTime > GAME_DEFAULTS.reactionTime && cancels === CANCELS.prio) style = 'mash';

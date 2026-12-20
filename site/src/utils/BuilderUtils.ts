@@ -26,6 +26,7 @@ export const BuilderUtils = {
     if (node.hitCondition?.trim()) clean.hitCondition = node.hitCondition;
     if (node.actsForUnit) clean.actsForUnit = true;
     if (node.simultaneous) clean.simultaneous = true;
+    if (node.swapEndsMove) clean.swapEndsMove = true;
     if (node.scalar) clean.scalar = node.scalar;
 
     if (!node.isPassive) {
@@ -80,6 +81,8 @@ export const BuilderUtils = {
       if (freezeStart !== undefined && Number(freezeStart) !== 0) clean.freezeStart = freezeStart;
       const motionStop = CommonUtils.parseMixed(node.motionStop);
       if (motionStop !== undefined) clean.motionStop = motionStop;
+      const motionStopStart = CommonUtils.parseMixed(node.motionStopStart);
+      if (motionStopStart !== undefined && Number(motionStopStart) !== 0) clean.motionStopStart = motionStopStart;
     }
 
     // Also read by procs; must survive cleaning.

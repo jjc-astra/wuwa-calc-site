@@ -34,8 +34,8 @@ export const RotationTypeBadge: React.FC<{ type: RankingEntry['rotationType']; d
 );
 
 const TAG_INFO: Record<RankingTag, { label: string; about: string; issues: keyof RotationIssues }> = {
-  experimental: { label: 'Experimental', about: 'Has warnings: check in game that this rotation is possible.', issues: 'warnings' },
-  legacy: { label: 'Legacy', about: 'Has errors: broken by later mechanics or calculator changes.', issues: 'errors' }
+  experimental: { label: 'Experimental', about: 'Has warnings: check in game', issues: 'warnings' },
+  legacy: { label: 'Legacy', about: 'Has errors: broken by later changes', issues: 'errors' }
 };
 
 /** Experimental / Legacy badges; the tooltip lists the run's issues once its results load. */
@@ -45,7 +45,7 @@ export const RankingTagBadges: React.FC<{ tags?: RankingTag[]; issues?: Rotation
       const { label, about, issues: kind } = TAG_INFO[tag];
       const lines = (issues?.[kind] ?? []).map(msg => `<div>${escapeHtml(msg)}</div>`).join('');
       return (
-        <span key={tag} className={`caps-tag pill-badge outline-badge ranking-row-tag-${tag}`} {...tip(`<div>${about}</div>${lines}`)}>
+        <span key={tag} className={`caps-tag pill-badge outline-badge ranking-row-tag-${tag}`} {...tip(`<div class="tooltip-title">${about}</div>${lines}`)}>
           {label}
         </span>
       );

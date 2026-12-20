@@ -41,6 +41,7 @@ export const TimingModsPanel: React.FC<TimingModsPanelProps> = ({ data, updateNo
   const [cancelTime, setCancelTime] = useState('');
   const [cancelHits, setCancelHits] = useState('');
   const [cancelRule, setCancelRule] = useState('');
+  const [cancelJcc, setCancelJcc] = useState(false);
   const [stepTime, setStepTime] = useState('');
   const [stepPriority, setStepPriority] = useState('');
 
@@ -69,12 +70,14 @@ export const TimingModsPanel: React.FC<TimingModsPanelProps> = ({ data, updateNo
     const obj: any = { time: Math.round(Number(parseTimeInput(cancelTime, 'frames'))) };
     if (cancelHits) obj.hits = parseInt(cancelHits, 10);
     if (cancelRule.trim()) obj.triggerRule = cancelRule.trim();
+    if (cancelJcc) obj.jcc = true;
 
     updateNode({ cancelTimings: [...cancelTimings, obj] });
 
     setCancelTime('');
     setCancelHits('');
     setCancelRule('');
+    setCancelJcc(false);
   };
 
   const loadCancelForEdit = (idx: number) => {
@@ -83,6 +86,7 @@ export const TimingModsPanel: React.FC<TimingModsPanelProps> = ({ data, updateNo
     setCancelTime(ct.time !== undefined ? String(ct.time) : '');
     setCancelHits(ct.hits !== undefined ? String(ct.hits) : '');
     setCancelRule(ct.triggerRule || '');
+    setCancelJcc(!!ct.jcc);
     updateNode({ cancelTimings: cancelTimings.filter((_, i) => i !== idx) });
   };
 
@@ -103,8 +107,16 @@ export const TimingModsPanel: React.FC<TimingModsPanelProps> = ({ data, updateNo
           <AutocompleteInput mode="dsl-value" value={displayTimeVal(data.motionStop, 'f')} onValueChange={val => updateNode({ motionStop: val })} onBlur={makeTimeBlur(data, updateNode, 'motionStop', 'frames')} placeholder="e.g. 5f" />
         </div>
         <div className="form-group">
+          <label className="form-label caps-label" {...tip('Frames into the move the motion stop begins. Empty: at the cast.')}>Motion Stop Start</label>
+          <AutocompleteInput mode="dsl-value" value={displayTimeVal(data.motionStopStart, 'f')} onValueChange={val => updateNode({ motionStopStart: val })} onBlur={makeTimeBlur(data, updateNode, 'motionStopStart', 'frames')} placeholder="0f" />
+        </div>
+        <div className="form-group">
           <label className="form-label caps-label">Swap Time</label>
           <AutocompleteInput mode="dsl-value" value={displayTimeVal(data.swapTiming, 'f')} onValueChange={val => updateNode({ swapTiming: val })} onBlur={makeTimeBlur(data, updateNode, 'swapTiming', 'frames')} placeholder="e.g. 9f" />
+          <label className="checkbox-label" {...tip("Swapping out ends the move early: hits after the swap don't land")}>
+            <input type="checkbox" checked={!!data.swapEndsMove} onChange={(e: React.ChangeEvent<HTMLInputElement>) => updateNode({ swapEndsMove: e.target.checked || undefined })} />
+            <span>Swap Ends Move</span>
+          </label>
         </div>
         {data.castTypes?.includes('Intro') && (
           <div className="form-group">
@@ -129,7 +141,7 @@ export const TimingModsPanel: React.FC<TimingModsPanelProps> = ({ data, updateNo
       <TimingList
         title="Cancel Timings"
         empty="No cancel timings yet."
-        labels={cancelTimings.map(ct => `${ct.time}f${ct.hits ? ` · ${ct.hits} hits` : ''}${ct.triggerRule ? ` · ${ct.triggerRule}` : ''}`)}
+        labels={cancelTimings.map(ct => `${ct.time}f${ct.hits ? ` · ${ct.hits} hits` : ''}${ct.triggerRule ? ` · ${ct.triggerRule}` : ''}${ct.jcc ? ' · JCC' : ''}`)}
         onEdit={loadCancelForEdit}
         onRemove={idx => updateNode({ cancelTimings: cancelTimings.filter((_, i) => i !== idx) })}
       >
@@ -138,6 +150,10 @@ export const TimingModsPanel: React.FC<TimingModsPanelProps> = ({ data, updateNo
         <div className="flex-1">
           <AutocompleteInput mode="general" className="mech-mini-input-wide" value={cancelRule} onValueChange={setCancelRule} placeholder="rule (opt), e.g. IF (...)" />
         </div>
+        <label className="checkbox-label text-xs" {...tip('A jump that cuts the move here can itself be cut on frame 0 by the next move (jump cancel cancel). Set on the Jump row as its JCC timing.')}>
+          <input type="checkbox" checked={cancelJcc} onChange={e => setCancelJcc(e.target.checked)} />
+          <span>JCC</span>
+        </label>
         <button type="button" className="base-btn text-xs" onClick={handleAddCancelTiming}>Add</button>
       </TimingList>
 

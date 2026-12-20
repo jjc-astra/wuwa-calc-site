@@ -79,6 +79,7 @@ export const MoveTimelinePanel: React.FC<MoveTimelinePanelProps> = ({ row, onInp
   const freezeStart = row.freezeStart || 0;
   const freeze = row.freezeTime || 0;
   const motionStop = row.motionStop || 0;
+  const motionStart = row.motionStopStart || 0;
   const gameStart = row.gameTimeStart || 0;
   const gameEnd = gameStart + (row.gameTimePassed || 0);
   const realStart = row.timeStart || 0;
@@ -88,7 +89,7 @@ export const MoveTimelinePanel: React.FC<MoveTimelinePanelProps> = ({ row, onInp
   const hitOffsets = hitFrameOffsets(hitCount, tf.start, tf.end, row.hitFrameOverrides || []);
   const allowedHits = Math.min(hitCount, row.allowedHits ?? hitCount);
 
-  const span = Math.max(1, base, anim, freezeStart + freeze, motionStop, ...hitOffsets);
+  const span = Math.max(1, base, anim, freezeStart + freeze, motionStart + motionStop, ...hitOffsets);
   const pct = (frames: number) => (Math.max(0, Math.min(span, frames)) / span) * 100;
   // Rotation game time at a frame of the move: it stands still through the move's own time stop.
   const gameAt = (frames: number) => gameStart + frames - frozenFramesWithin(Math.min(frames, cut), freezeStart, freeze);
@@ -167,8 +168,8 @@ export const MoveTimelinePanel: React.FC<MoveTimelinePanelProps> = ({ row, onInp
       ['Note', 'Buffs, cooldowns and game time pause'])
   }] : [];
   const motion: Segment[] = motionStop > 0 ? [{
-    from: 0, to: motionStop, className: 'move-timeline-motion', label: '',
-    html: html('Motion Stop', ['Frames', `0 – ${framesAndSecs(motionStop)}`], ['Note', "Pauses the other units' moves"])
+    from: motionStart, to: motionStart + motionStop, className: 'move-timeline-motion', label: '',
+    html: html('Motion Stop', ['Frames', `${motionStart} – ${framesAndSecs(motionStart + motionStop)}`], ['Note', "Pauses the other units' moves"])
   }] : [];
 
   // --- Flags ---

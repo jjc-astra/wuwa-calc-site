@@ -342,10 +342,10 @@ export const useRosterStore = create<RosterState>()(
       onRehydrateStorage: () => {
         return (state, error) => {
           if (!error && state) {
-            // Wait for databases before applying overrides.
+            // Wait for databases before applying overrides; republish so views read the loaded mechanics.
             DataLoader.ready
               .then(() => DataLoader.loadTeamMechanics(state.team))
-              .then(() => applyBuilderOverridesForTeam(state.team));
+              .then(() => publishTeam([...state.team]));
           }
         };
       }

@@ -208,7 +208,10 @@ export const ContextManager = {
         teamOthers: teamNames.filter(c => c !== activeUnitName),
         default: GAME_DEFAULTS,
         next: (() => {
-          const nextRow = activeState.nextRow;
+          // Past this unit's rows cast alongside its move (as the engine's next cast row).
+          let nextRow = activeState.nextRow;
+          const castAlongside = (r: any) => r.timing === 'Simultaneous' || !!DataLoader.mechanicsDB[r.action]?.simultaneous;
+          while (nextRow?.unit === activeState.unit && castAlongside(nextRow) && nextRow.nextRow) nextRow = nextRow.nextRow;
           if (nextRow && nextRow.action) {
             const nextMove = DataLoader.mechanicsDB[nextRow.action] || {};
             return {

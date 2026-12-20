@@ -11,7 +11,7 @@ import { findScope, resolveMultiplierBucket, resolveSheetDmgBonusKey } from './c
 import { NEGATIVE_STATUS_MULTS, getNegativeStatusMult } from './combat/negativeStatus';
 import type { Effect, HitConfig, DamageInstanceResult, BuffTotals, CalculatedStats } from '../types';
 
-// State for evaluating a buff's '@' value. Absent: only @Self.Stat is readable.
+// State for evaluating a buff's '@' value. Absent (idle stats): only @Self.Stat is readable; @Self.HasBuff is 0.
 interface BuffValueScope {
   state: any;
   provider: string;
@@ -25,7 +25,7 @@ function resolveBuffValue(rawVal: any, selfStats: Record<string, number> | null,
   const ctx = scope && !readsOnlyStats(rawVal) ? ContextManager.buildContext(scope.state, scope.provider, scope.team) : undefined;
   if (ctx) ctx.self.getStat = getStat;
   const isPctExpr = rawVal.includes('%');
-  const evaluated = DSLParser.evaluateMath(rawVal, ctx ?? { self: { getStat } }, scope?.provider);
+  const evaluated = DSLParser.evaluateMath(rawVal, ctx ?? { self: { getStat, hasBuff: () => 0 } }, scope?.provider);
   return isPctExpr ? `${evaluated * 100}%` : evaluated;
 }
 
