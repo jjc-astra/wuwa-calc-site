@@ -169,6 +169,19 @@ export const DSLParser = {
       return !fn(ctx, equipper);
     }),
 
+  /** The moves a condition names as Self's last action, as written. */
+  comboRefs: (conditionStr: string): string[] => {
+    const refs = [...conditionStr.matchAll(/@Self\.PrevAction\s*==\s*(@[^(]+\((?:[^()]|\([^()]*\))*\)|"[^"]+")/gi)].map(m => m[1]);
+    for (const m of conditionStr.matchAll(/@Self\.Follows\(/gi)) {
+      const open = m.index + m[0].length - 1;
+      refs.push(...DSLParser._splitArgs(conditionStr.slice(open + 1, findClosingParen(conditionStr, open))));
+    }
+    return refs;
+  },
+
+  /** "@Chisa(Rending Lunge)" or "\"Rover (Aero)_Unbound Flow\"" -> its mechanic key. */
+  refKey: (ref: string): string => ref.trim().replace(/^@([^(]+)\((.*)\)$/, '$1_$2').replace(/^"|"$/g, ''),
+
   _parseTrigger: (str: string) => {
     let event = str;
     let modifiers: string[] = [];

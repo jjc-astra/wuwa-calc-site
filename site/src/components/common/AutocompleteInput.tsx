@@ -9,7 +9,7 @@ import {
   resolvePropertyTooltip, resolveSystemMethodTooltip, resolveLogicTooltip,
   makePointerRootRule, makePropertyRule, makeMethodChainRule, makeMathRule,
   makeEventModifierBracketRule, makeEventListRule, makeEventArgsCloseRule, makeAnyTriggerListRule, makeNamespaceRefRule,
-  makeEffectNameRules, makeCooldownNameRule, makeStatRule, makeTargetRule, makeAppliesDuringRule
+  makeEffectNameRules, makeCooldownNameRule, makeMoveNameRule, makeStatRule, makeTargetRule, makeAppliesDuringRule
 } from '../../logic/dsl/dslResolver';
 import { useBuilderStore } from '../../store/useBuilderStore';
 import { tokenizeDSL } from '../../utils/DSLHighlight';
@@ -17,7 +17,7 @@ import { forteAliases } from '../../utils/ForteNames';
 import type { SuggestionItem, MatchRule } from '../../logic/dsl/dslTypes';
 
 interface AutocompleteInputProps extends React.InputHTMLAttributes<HTMLInputElement> {
-  mode?: 'general' | 'eff-name' | 'eff-cd-name' | 'eff-stat' | 'eff-target' | 'eff-applies-during' | 'dsl-value';
+  mode?: 'general' | 'eff-name' | 'eff-cd-name' | 'eff-stat' | 'eff-target' | 'eff-applies-during' | 'move-name' | 'dsl-value';
   value: string;
   onValueChange: (val: string) => void;
   statOptions?: string[];
@@ -110,6 +110,7 @@ export const AutocompleteInput: React.FC<AutocompleteInputProps> = ({
     if (mode === 'eff-cd-name') return [makeCooldownNameRule(activeChar, mechanics)];
     if (mode === 'eff-stat') return [makeStatRule(statOptions, dmgOptions)];
     if (mode === 'eff-target') return [makeTargetRule()];
+    if (mode === 'move-name') return [makeMoveNameRule(activeChar, mechanics)];
     if (mode === 'eff-applies-during') return [makeAppliesDuringRule(activeChar, mechanics)];
 
     if (mode === 'dsl-value') {

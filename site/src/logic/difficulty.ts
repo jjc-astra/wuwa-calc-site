@@ -6,6 +6,8 @@ import type { PressStyle } from '../data/difficulty';
 import { framesToSeconds, toFrames } from '../utils/Frames';
 import type { DifficultyRun, DifficultyScore, DpsStats } from '../types/results';
 import { bindingKey } from './inputBindings';
+import { isOneOfMoves } from './castRows';
+import { DSLParser } from './dsl/dslParser';
 import { resourceCap } from './resources';
 import { TWO_MIN } from './rotationRows';
 
@@ -25,9 +27,7 @@ const isCast = (row: any, type: string): boolean => !!row?.castTypes?.includes(t
 // `action` only comes out right after `last`: a combo to swap back for.
 function continuesCombo(action: string, last: string): boolean {
   const move = DataLoader.mechanicsDB[action];
-  const rule = move?.triggerRule ?? '';
-  const at = rule.indexOf('PrevAction');
-  return at !== -1 && !move?.isSwapInDefault && rule.slice(at).includes(`(${last.slice(last.indexOf('_') + 1)})`);
+  return !move?.isSwapInDefault && isOneOfMoves(last, DSLParser.comboRefs(move?.triggerRule ?? '').map(DSLParser.refKey));
 }
 
 // Least time left on a teammate's planned buff on `row`'s unit.

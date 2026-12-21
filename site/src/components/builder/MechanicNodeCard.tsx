@@ -41,10 +41,10 @@ export type PanelKey = 'identity' | 'inputs' | 'timeMods' | 'hits' | 'castTags' 
 
 // Fields each sub-panel edits, for highlighting. Sync with the panels' updateNode calls.
 const PANEL_FIELDS: Record<PanelKey, string[]> = {
-  identity: ['name', 'provider', 'triggerRule', 'isPassive', 'isSwapInDefault', 'simultaneous', 'modeScope', 'effects'],
+  identity: ['name', 'provider', 'triggerRule', 'isPassive', 'isSwapInDefault', 'simultaneous', 'allowSimultaneous', 'modeScope', 'variantOf', 'effects'],
   inputs: ['input', 'inputType', 'altInputs', 'stanceReq', 'stanceChanges', 'holdConfig'],
-  timeMods: ['freezeTime', 'freezeStart', 'motionStop', 'motionStopStart', 'swapTiming', 'swapEndsMove', 'outroBuffStart', 'priority', 'comboOrder', 'comboWindow', 'cancelTimings', 'priorityTimeline'],
-  hits: ['scalar', 'hitMults', 'damageTimeframe', 'hitFrames', 'hitResources'],
+  timeMods: ['freezeTime', 'freezeStart', 'motionStop', 'motionStopStart', 'swapTiming', 'outroBuffStart', 'priority', 'comboOrder', 'comboWindow', 'cancelTimings', 'priorityTimeline'],
+  hits: ['scalar', 'hitMults', 'damageTimeframe', 'hitFrames', 'hitResources', 'hitCondition'],
   castTags: ['castTypes'],
   dmgTags: ['dmgTypes'],
   castRes: ['castResources'],

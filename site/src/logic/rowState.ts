@@ -42,6 +42,7 @@ export function hitState(live: any, origin: any): any {
   if (origin === live) return live;
   const state = { ...live };
   for (const key of MOVE_KEYS) state[key] = origin[key];
+  state.moveUnit = origin.unit;
   return state;
 }
 

@@ -26,7 +26,8 @@ export const BuilderUtils = {
     if (node.hitCondition?.trim()) clean.hitCondition = node.hitCondition;
     if (node.actsForUnit) clean.actsForUnit = true;
     if (node.simultaneous) clean.simultaneous = true;
-    if (node.swapEndsMove) clean.swapEndsMove = true;
+    if (node.allowSimultaneous) clean.allowSimultaneous = true;
+    if (node.variantOf?.trim()) clean.variantOf = node.variantOf.trim();
     if (node.scalar) clean.scalar = node.scalar;
 
     if (!node.isPassive) {

@@ -119,12 +119,23 @@ export const rowGameEnd = (row: any): number => (row?.gameTimeStart || 0) + (row
 /** Index of the loop-end marker row, or -1. */
 export const loopEndIndexOf = (rows: any[]): number => rows.findIndex(r => r?.loopEndOverride === true);
 
+/** A row's timing: its kind, with the cancel window (Cancel, SwapCancel) or hit (Cap) it names. */
+export interface RowTiming { kind: string; index: number; resource?: string }
+
+/** "Cancel_1" -> Cancel 1, "SwapCancel_0" -> SwapCancel 0, "Cap_Concerto_3" -> Cap Concerto 3; the rest are kinds of their own. */
+export function parseTiming(timing: unknown): RowTiming {
+  const text = String(timing || 'Auto');
+  const indexed = text.match(/^(Cancel|SwapCancel|Cap)_(?:([A-Za-z]+)_)?(\d+)$/);
+  return indexed ? { kind: indexed[1], index: Number(indexed[3]), resource: indexed[2] } : { kind: text, index: -1 };
+}
+
 /** e.g. "Auto (Cancel)", "Full", "Cancel 0". */
-export const timingLabel = (row: any): string =>
-  !row.timing || row.timing === 'Auto'
-    ? row._autoTimingChoice ? `Auto (${row._autoTimingChoice})` : 'Auto'
-    : row.timing === 'Outro_LastHit' ? 'Outro at Last Hit'
-    : String(row.timing).replace(/^SwapCancel_/, 'Swap + Cancel ').replace('_', ' ');
+export function timingLabel(row: any): string {
+  const { kind, index, resource } = parseTiming(row.timing);
+  if (kind === 'Auto') return row._autoTimingChoice ? `Auto (${row._autoTimingChoice})` : 'Auto';
+  const name = { Outro_LastHit: 'Outro at Last Hit', SwapCancel: 'Swap + Cancel', Cap: `Cap ${resource}` }[kind] ?? kind.replace('_', ' ');
+  return index >= 0 ? `${name} ${index}` : name;
+}
 
 /** Splits rows into opener, loop template and ending rows. */
 export function splitLoopSegments(

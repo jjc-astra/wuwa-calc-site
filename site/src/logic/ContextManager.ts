@@ -9,6 +9,7 @@ import { castRule, compareComboRank, isDslExpr, rowStartEvents, ruleEventsMatch,
 import { DSLParser } from './dsl/dslParser';
 import { MechanicKey } from '../utils/MechanicKey';
 import { bindingKey, bindingsOf } from './inputBindings';
+import { isOneOfMoves, isSwapIn, isSwapOut, nextCastRow } from './castRows';
 
 const isBuffLive = (buff: any): boolean => !!buff && (buff.duration > 0 || buff.stacks > 0);
 
@@ -106,6 +107,8 @@ export const ContextManager = {
         activeState.activeBuffs?.[scopedKey('@Team', buffName)],
         isActive ? activeState.activeBuffs?.[scopedKey('Active', buffName)] : undefined
       ];
+      // The move's own row: its caster can differ from the live row's as a late hit lands.
+      const moveRow = { ...activeState, unit: activeState.moveUnit || activeState.unit || activeUnitName };
       const actionId = activeState.activeProcSource || activeState.action || '';
 
       let currentSequence = 0;
@@ -125,6 +128,7 @@ export const ContextManager = {
       const selfContext: Record<string, any> = {
         name: activeUnitName,
         prevAction: selfPrevAction,
+        follows: (...moves: string[]) => isOneOfMoves(selfPrevAction, moves),
         nextAction: activeState.nextUnitActions?.[activeUnitName] ?? null,
         sequence: currentSequence,
         mode: currentMode,
@@ -184,6 +188,8 @@ export const ContextManager = {
           hitMults: activeState.hitMults || [],
           isInHoldWindow: activeState.isInForteWindow || false,
           // Lazy
+          get isSwapIn() { return isSwapIn(moveRow); },
+          get isSwapOut() { return isSwapOut(moveRow); },
           get isNextInCombo() { return ContextManager.isNextInCombo(activeState, activeUnitName, team); }
         },
         enemy: {
@@ -208,10 +214,7 @@ export const ContextManager = {
         teamOthers: teamNames.filter(c => c !== activeUnitName),
         default: GAME_DEFAULTS,
         next: (() => {
-          // Past this unit's rows cast alongside its move (as the engine's next cast row).
-          let nextRow = activeState.nextRow;
-          const castAlongside = (r: any) => r.timing === 'Simultaneous' || !!DataLoader.mechanicsDB[r.action]?.simultaneous;
-          while (nextRow?.unit === activeState.unit && castAlongside(nextRow) && nextRow.nextRow) nextRow = nextRow.nextRow;
+          const nextRow = nextCastRow(moveRow);
           if (nextRow && nextRow.action) {
             const nextMove = DataLoader.mechanicsDB[nextRow.action] || {};
             return {

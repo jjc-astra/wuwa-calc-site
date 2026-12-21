@@ -1,5 +1,5 @@
 import type { DSLPointerDef, DSLDataType } from './dslTypes';
-import { CAST_TYPES, ELEMENTS, NEGATIVE_STATUSES } from '../../data/gameVocab';
+import { ANY_NEGATIVE_STATUS, CAST_TYPES, ELEMENTS, NEGATIVE_STATUSES } from '../../data/gameVocab';
 import type { CastType } from '../../data/gameVocab';
 
 // DSL vocabulary, used by the parser and autocomplete.
@@ -34,7 +34,7 @@ export const DSL_EVENT_TOOLTIPS: Record<string, string> = {
 };
 
 export const DSL_MODIFIERS = [
-  'Self', ...CAST_TYPES, ...ELEMENTS, 'Defense', 'HP', 'ATK', ...NEGATIVE_STATUSES
+  'Self', ...CAST_TYPES, ...ELEMENTS, 'Defense', 'HP', 'ATK', ANY_NEGATIVE_STATUS, ...NEGATIVE_STATUSES
 ] as const;
 
 const CAST_TYPE_TOOLTIPS = {
@@ -62,6 +62,7 @@ export const DSL_MODIFIER_TOOLTIPS: Record<string, string> = {
   Defense: 'Matches Defense-based effects.',
   HP: 'Matches HP-based effects.',
   ATK: 'Matches ATK-based effects.',
+  [ANY_NEGATIVE_STATUS]: 'Matches any negative status, also inside names: OnHit[Negative Status], OnTrackerAdd[Negative Status Inflicted].',
   ...Object.fromEntries(NEGATIVE_STATUSES.map(status => [status, `Matches the ${status} status.`]))
 };
 
@@ -125,6 +126,7 @@ export const DSL_POINTERS: Record<string, DSLPointerDef> = {
       { propName: 'Sequence', type: 'number', targetKey: '.sequence', tooltip: "Returns Self's Resonance Chain (sequence) level, 0-6." },
       { propName: 'Mode', type: 'number', targetKey: '.mode', tooltip: "Returns Self's slot mode: 0 None, 1 Mode 1, 2 Mode 2 (dual-mode units)." },
       { propName: 'PrevAction', type: 'string', fullOverride: 'ctx.self.prevAction', tooltip: 'Returns the name of the last action Self performed.' },
+      { propName: 'Follows()', type: 'method', isMethod: true, jsName: 'follows', tooltip: "Method — returns true if Self's last action was one of these moves or a variant of one, e.g. @Self.Follows(@Chisa(Rending Lunge), @Chisa(Serrated Loop))." },
       { propName: 'NextAction', type: 'string', fullOverride: 'ctx.self.nextAction', tooltip: "Returns the name of the next action Self performs after this row, even if other characters act in between. Empty if Self doesn't act again." },
       { propName: 'Name', type: 'string', fullOverride: 'ctx.self.name', tooltip: "Returns Self's character name." },
       { propName: 'BuffStacks()', type: 'method', isMethod: true, jsName: 'getBuffStacks', tooltip: 'Method — returns the current stack count of a buff, e.g. @Self.BuffStacks(BuffName).' },
@@ -172,6 +174,8 @@ export const DSL_POINTERS: Record<string, DSLPointerDef> = {
       { propName: 'BaseMult', type: 'number', fullOverride: 'ctx.move.baseMult', tooltip: "Returns this move's base damage multiplier." },
       { propName: 'HitMults', type: 'string[]', fullOverride: 'ctx.move.hitMults', tooltip: 'Returns the list of per-hit damage multipliers for this move.' },
       { propName: 'IsInHoldWindow', type: 'boolean', fullOverride: 'ctx.move.isInHoldWindow', tooltip: 'Returns true while a Hold input is being charged during this move.' },
+      { propName: 'IsSwapIn', type: 'boolean', fullOverride: 'ctx.move.isSwapIn', tooltip: 'Returns true if this move brings its character on field: the move before it was another character\'s.' },
+      { propName: 'IsSwapOut', type: 'boolean', fullOverride: 'ctx.move.isSwapOut', tooltip: 'Returns true if its character leaves the field during this move: their Outro or another character is next.' },
       { propName: 'IsNextInCombo', type: 'boolean', fullOverride: 'ctx.move.isNextInCombo', tooltip: "True if this move is what its input does right now: no higher-priority move on the same input (a combo's next step) passes its rule. E.g. IF (@Move.IsNextInCombo) on Basic Attack 1." }
     ]
   },
@@ -201,7 +205,7 @@ export const DSL_POINTERS: Record<string, DSLPointerDef> = {
   Hit: {
     pointer: 'Hit',
     targetVar: 'ctx.hit',
-    tooltip: 'The hit an OnHit or AfterHit rule is checking.',
+    tooltip: 'The hit a Hit Condition, OnHit or AfterHit rule is checking.',
     properties: [
       { propName: 'OnField', type: 'boolean', targetKey: '.onField', tooltip: "Returns true if the hit's caster is on field as it lands." },
       { propName: 'InFreeze', type: 'boolean', targetKey: '.inFreeze', tooltip: 'Returns true if the hit lands during a freeze (time stop).' }

@@ -13,6 +13,9 @@ export const NEGATIVE_STATUSES = [
 ] as const;
 export type NegativeStatus = typeof NEGATIVE_STATUSES[number];
 
+/** Stands for any one of them in event filters and applyTo. */
+export const ANY_NEGATIVE_STATUS = 'Negative Status';
+
 export const CAST_TYPES = [
   'Basic', 'Heavy', 'Skill', 'Liberation', 'Intro', 'Outro', 'Coordinated',
   'TuneBreak', 'TuneRupture', 'TuneHack', 'Dodge', 'Jump', 'Echo', 'Utility', 'Heal'

@@ -4,6 +4,7 @@ import type { MechanicNode } from '../../../types';
 import { CommonUtils } from '../../../utils/Common';
 import { displayTimeVal } from '../mechanicNodeHelpers';
 import { tip, escapeHtml } from '../../../utils/Common';
+import { AutocompleteInput } from '../../common/AutocompleteInput';
 import { Dropdown, type DropdownOption } from '../../common/Dropdown';
 import { parseTimeInput, hitFrameOffsets } from '../../../utils/Frames';
 
@@ -128,6 +129,10 @@ export const HitBreakdownPanel: React.FC<HitBreakdownPanelProps> = ({ nodeId, da
             }}
             placeholder="e.g. 150% or [50%, 100%]"
           />
+        </div>
+        <div className="form-group flex-1" style={{ margin: 0 }}>
+          <label className="form-label caps-label" {...tip("Checked as each hit lands; a hit that fails doesn't happen. IF (@Hit.OnField) drops the ones after a swap out.")}>Hit Condition</label>
+          <AutocompleteInput mode="general" value={data.hitCondition || ''} onValueChange={val => updateNode({ hitCondition: val || undefined })} placeholder="e.g. IF (@Hit.OnField)" />
         </div>
       </div>
 

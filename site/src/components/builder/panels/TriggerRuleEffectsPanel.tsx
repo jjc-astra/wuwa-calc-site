@@ -257,6 +257,10 @@ export const TriggerRuleEffectsPanel: React.FC<TriggerRuleEffectsPanelProps> = (
           <label className="form-label caps-label">Trigger Rule (DSL)</label>
           <AutocompleteInput mode="general" value={data.triggerRule || ''} onValueChange={val => updateNode({ triggerRule: val })} placeholder="e.g. IF (@Self.Energy > 50)" />
         </div>
+        <div className="form-group flex-05">
+          <label className="form-label caps-label" {...tip('The move this is a version of, like its Hold or mid-air cast. Rules and effects naming that move cover this one too.')}>Variant Of</label>
+          <AutocompleteInput mode="move-name" value={data.variantOf || ''} onValueChange={val => updateNode({ variantOf: val || undefined })} placeholder="Move name" />
+        </div>
       </div>
       <div className="flags-row m-0">
         <label className="checkbox-label">
@@ -271,6 +275,12 @@ export const TriggerRuleEffectsPanel: React.FC<TriggerRuleEffectsPanelProps> = (
           <label className="checkbox-label" {...tip('Always cast during another move: no animation of its own, only its hit timings')}>
             <input type="checkbox" checked={!!data.simultaneous} onChange={(e: React.ChangeEvent<HTMLInputElement>) => updateNode({ simultaneous: e.target.checked || undefined })} />
             <span>Simultaneous</span>
+          </label>
+        )}
+        {!data.simultaneous && (
+          <label className="checkbox-label" {...tip('Offers Simultaneous timing: may be cast in parallel with the previous move')}>
+            <input type="checkbox" checked={!!data.allowSimultaneous} onChange={(e: React.ChangeEvent<HTMLInputElement>) => updateNode({ allowSimultaneous: e.target.checked || undefined })} />
+            <span>Can Be Simultaneous</span>
           </label>
         )}
         {data.inputType === 'Hold' && (

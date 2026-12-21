@@ -8,6 +8,8 @@ export interface DropdownOption {
   label?: React.ReactNode;
   disabled?: boolean;
   tooltip?: string;
+  // Right-aligned popup text (e.g. a timing's duration); not shown on the trigger.
+  detail?: React.ReactNode;
   // Per-option class and style (e.g. unit theme vars).
   className?: string;
   style?: React.CSSProperties;
@@ -111,6 +113,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
                 onClick={() => selectOption(entry.opt)}
               >
                 <span className="dropdown-option-label">{entry.opt.label ?? entry.opt.value}</span>
+                {entry.opt.detail != null && <span className="dropdown-option-detail">{entry.opt.detail}</span>}
               </div>
             </React.Fragment>
           ))}

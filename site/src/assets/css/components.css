@@ -379,6 +379,7 @@ option { color: var(--text-main); background-color: var(--bg-panel); }
     white-space: nowrap;
 }
 .dropdown-option-label { overflow: hidden; text-overflow: ellipsis; }
+.dropdown-option-detail { margin-left: auto; padding-left: var(--space-4); color: var(--text-dim); font-weight: normal; }
 .dropdown-option:hover:not(.is-disabled),
 .dropdown-option.is-active:not(.is-disabled) { background: color-mix(in srgb, var(--dropdown-accent, var(--accent)) 15%, transparent); }
 .dropdown-option.is-selected { color: var(--dropdown-accent, var(--accent)); font-weight: bold; }

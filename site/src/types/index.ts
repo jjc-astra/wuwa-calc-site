@@ -226,12 +226,14 @@ export interface MechanicNode {
   // Frames for middle hits (hitFrames[0] is hit 2); null spreads evenly.
   hitFrames?: Array<Frames | string | null>;
   allowedHits?: number;
-  // Checked per hit; failing hits don't happen.
+  // Checked as each hit lands (@Hit is readable); failing hits don't happen.
   hitCondition?: string;
   // Always cast in parallel with another move: no animation, only hit timings (some echoes).
   simultaneous?: boolean;
-  // Swapping out ends the move early: hits after the swap don't land.
-  swapEndsMove?: boolean;
+  // Offers Simultaneous timing: may be cast in parallel with the previous move (Sanhua's Forte Hold).
+  allowSimultaneous?: boolean;
+  // Name of the move this is a version of (a tap's Hold, a mid-air cast): references to that name cover this one too.
+  variantOf?: string;
   // A System passive that acts as the unit whose event fires it -- its @Self, and what it applies -- not as System.
   actsForUnit?: boolean;
   _compiledRule?: any;
@@ -277,6 +279,7 @@ export interface HitConfig {
   actionId?: string;
   moveName?: string;
   moveRef?: string;
+  variantOf?: string;
   gameTime?: Frames;
   // Stat-reading DSL multiplier, for `restat` pricing.
   statScaledMult?: string;

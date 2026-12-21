@@ -113,10 +113,6 @@ export const TimingModsPanel: React.FC<TimingModsPanelProps> = ({ data, updateNo
         <div className="form-group">
           <label className="form-label caps-label">Swap Time</label>
           <AutocompleteInput mode="dsl-value" value={displayTimeVal(data.swapTiming, 'f')} onValueChange={val => updateNode({ swapTiming: val })} onBlur={makeTimeBlur(data, updateNode, 'swapTiming', 'frames')} placeholder="e.g. 9f" />
-          <label className="checkbox-label" {...tip("Swapping out ends the move early: hits after the swap don't land")}>
-            <input type="checkbox" checked={!!data.swapEndsMove} onChange={(e: React.ChangeEvent<HTMLInputElement>) => updateNode({ swapEndsMove: e.target.checked || undefined })} />
-            <span>Swap Ends Move</span>
-          </label>
         </div>
         {data.castTypes?.includes('Intro') && (
           <div className="form-group">

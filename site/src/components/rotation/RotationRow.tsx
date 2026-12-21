@@ -82,6 +82,7 @@ interface TimingOption {
   val: string;
   label: string;
   title?: string;
+  detail?: string;
 }
 
 interface ActionOption {
@@ -616,7 +617,7 @@ export const RotationRow = React.memo<RotationRowProps>(({
           className="base-select timing-select text-xs has-value"
           value={row.timing || 'Auto'}
           onChange={handleTimingChange}
-          options={availableTimings.map((t: TimingOption) => ({ value: t.val, label: t.label, tooltip: t.title }))}
+          options={availableTimings.map((t: TimingOption) => ({ value: t.val, label: t.label, tooltip: t.title, detail: t.detail }))}
           accentColor={themeColor}
         />
 
@@ -714,7 +715,7 @@ export const RotationRow = React.memo<RotationRowProps>(({
               className="base-select text-xs has-value"
               value={row.repeatFinalTiming || ''}
               onChange={(v: string) => onRepeatFinalTimingChange?.(row.repeatBlockEnd, v === '' ? undefined : v)}
-              options={[{ value: '', label: 'Same' }, ...availableTimings.map((t: TimingOption) => ({ value: t.val, label: t.label, tooltip: t.title }))]}
+              options={[{ value: '', label: 'Same' }, ...availableTimings.map((t: TimingOption) => ({ value: t.val, label: t.label, tooltip: t.title, detail: t.detail }))]}
             />
           </span>
         </div>

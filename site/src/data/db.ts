@@ -266,6 +266,9 @@ export const SHEET_STAT_TOOLTIPS: Record<string, string> = {
 // The sheet stats a Stat Modifier effect offers, in the order above.
 const STAT_OPTIONS = Object.keys(SHEET_STAT_TOOLTIPS);
 
+/** A move with no swap lock of its own: the swap's usual time. */
+export const DEFAULT_SWAP_TIMING = '@Default.SwapTime';
+
 // actionDuration/freezeTime/motionStop are frames at 60fps; cooldown stays seconds.
 const BUILDER_TEMPLATES: Record<string, MechanicNode> = {
   'Basic Attack': {
@@ -274,7 +277,7 @@ const BUILDER_TEMPLATES: Record<string, MechanicNode> = {
     dmgTypes: ['Glacio', 'Basic'],
     hitMults: ['50%'],
     actionDuration: toFrames(30),
-    swapTiming: '@Default.SwapTime',
+    swapTiming: DEFAULT_SWAP_TIMING,
     comboWindow: '@Default.ComboWindow',
     isSwapInDefault: true,
     input: 'Basic',

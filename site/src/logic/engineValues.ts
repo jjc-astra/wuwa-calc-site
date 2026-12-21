@@ -1,7 +1,7 @@
 // Shared simulation value helpers.
 import type { Effect, MechanicNode } from '../types';
 import { MechanicKey, SYSTEM_NAMESPACE } from '../utils/MechanicKey';
-import { isElement } from '../data/gameVocab';
+import { ANY_NEGATIVE_STATUS, NEGATIVE_STATUSES, isElement } from '../data/gameVocab';
 import { DSLParser, type CompiledDSL } from './dsl/dslParser';
 
 const ARITHMETIC = /[+\-*/]/;
@@ -20,11 +20,26 @@ export function stacksAfterSpending(current: number, spec: unknown, whole: boole
   return current - (count || 1);
 }
 
-// Lowercase modifier set for `OnHit[...]` matching.
-export const modifierSet = (parts: unknown[]): Set<string> => new Set(parts.map(part => String(part).toLowerCase()));
+const STATUS_NAME = new RegExp(`^(?:${NEGATIVE_STATUSES.join('|')})(?= |$)`, 'i');
 
-// Lowercase single-name modifier set for buff/tracker events.
-export const eventModifier = (name: string | undefined): Set<string> => new Set([(name || '').toLowerCase()]);
+// Lowercase modifier set for `Event[...]` matching. "Glacio Chafe Inflicted" also matches "Negative Status Inflicted".
+export const modifierSet = (parts: unknown[]): Set<string> => new Set(parts.flatMap(part => {
+  const name = String(part);
+  return (STATUS_NAME.test(name) ? [name, name.replace(STATUS_NAME, ANY_NEGATIVE_STATUS)] : [name]).map(tag => tag.toLowerCase());
+}));
+
+// Single-name modifier set for buff/tracker events.
+export const eventModifier = (name: string | undefined): Set<string> => modifierSet([name || '']);
+
+/** What a move is referenced by in `Event[...]` and applyTo: its key, name and pointer, and those of the move it's a variant of. */
+export function moveRefs(actionId: string, name: string, ref: string, variantOf?: string): string[] {
+  const refs = [actionId, name, ref];
+  if (variantOf) {
+    const owner = ref.slice(1, -(name.length + 2));
+    refs.push(MechanicKey.build(owner, variantOf), variantOf, `@${owner}(${variantOf})`);
+  }
+  return refs;
+}
 
 // "%" expressions return a percent string.
 export const asDslResult = (expr: string, result: number): number | string =>
@@ -49,7 +64,7 @@ export interface RuleEvent { type: string; modifiers: Set<string>; unit: string 
 export function castModifiers(actionId: string, move: MechanicNode, unit: string): Set<string> {
   const origin = MechanicKey.origin(actionId, unit, move.name);
   const elements = (move.dmgTypes || []).filter(isElement);
-  return modifierSet([...(move.castTypes || []), ...elements, actionId, move.name, origin.ref]);
+  return modifierSet([...(move.castTypes || []), ...elements, ...moveRefs(actionId, move.name || '', origin.ref, move.variantOf)]);
 }
 
 /** The events a row fires as it starts: its cast, plus the swap events when the unit changes. */

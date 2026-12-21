@@ -305,6 +305,22 @@ export function makeCooldownNameRule(activeChar: string | null, mechanics: Recor
   };
 }
 
+// 'move-name': bare names of the unit's own cast moves.
+export function makeMoveNameRule(activeChar: string | null, mechanics: Record<string, MechanicNode>): MatchRule {
+  const currentNamespace = MechanicKey.toNamespace(activeChar);
+  return {
+    trigger: /(.*)/,
+    options: () => {
+      const names = new Set<string>();
+      forEachMechanic(mechanics, (_key, mech, namespace) => {
+        if (namespace === currentNamespace && mech.name && !mech.isPassive) names.add(mech.name);
+      });
+      return [...names].map(val => ({ val, group: `${currentNamespace} Moves` }));
+    },
+    prefix: ''
+  };
+}
+
 // 'eff-stat': sheet stats and combat modifiers.
 export function makeStatRule(statOptions: string[], dmgOptions: string[]): MatchRule {
   const sheetStats = (statOptions.length > 0 ? statOptions : BuilderState.STAT_OPTIONS).map(v => ({

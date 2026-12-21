@@ -4,7 +4,7 @@ import { DSLParser } from './dsl/dslParser';
 import { ContextManager } from './ContextManager';
 import { CHARACTER_DEFAULTS, SIM_CONSTANTS, ENEMY_DEFAULTS, STAT_NAME_MAP, BUILDUP_RATE_STATS } from '../data/db';
 import { SCOPE_HIT_TAGS, sheetDmgBonusKeyForType } from './combat/combatRegistry';
-import { asDslResult, modifierSet, readsSelfStats } from './engineValues';
+import { asDslResult, modifierSet, moveRefs, readsSelfStats } from './engineValues';
 import { SYSTEM_NAMESPACE } from '../utils/MechanicKey';
 import { ECHO_STAT_KEYS, emptyEchoStats } from '../data/gameVocab';
 import { findScope, resolveMultiplierBucket, resolveSheetDmgBonusKey } from './combat/statParser';
@@ -187,9 +187,8 @@ function hitShape(hitConfig: HitConfig, stateData: any, team: any[], restat: boo
   const dmgTypes = hitConfig.dmgTypes || [];
   const castTypes = hitConfig.castTypes || [];
   const moveName = hitConfig.moveName || '';
-  const formattedPointer = hitConfig.moveRef || `@${executingUnit}(${moveName})`;
   const tags: HitTags = {
-    move: modifierSet([...dmgTypes, ...castTypes, hitConfig.actionId || '', moveName, formattedPointer]),
+    move: modifierSet([...dmgTypes, ...castTypes, ...moveRefs(hitConfig.actionId || '', moveName, hitConfig.moveRef || `@${executingUnit}(${moveName})`, hitConfig.variantOf)]),
     dmg: modifierSet(dmgTypes)
   };
 

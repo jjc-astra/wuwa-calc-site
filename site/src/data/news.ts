@@ -19,6 +19,10 @@ export const MAX_NEWS = 8;
 
 export const NEWS: NewsItem[] = [
   {
+    date: '2026-12-21', kind: 'new', title: 'Move variants and hit conditions', view: 'builder',
+    text: 'In the Mechanics Builder, a move can be marked as a variant of another, so rules for one cover both, and each hit can have its own condition, like only landing while on field.'
+  },
+  {
     date: '2026-12-20', kind: 'new', title: 'Outro at Last Hit', view: 'calculator',
     text: 'A move before an Outro can now be set to swap on its last hit, so its full damage lands before the next character comes in.'
   },
