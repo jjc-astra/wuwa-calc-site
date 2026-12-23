@@ -19,6 +19,10 @@ export const MAX_NEWS = 8;
 
 export const NEWS: NewsItem[] = [
   {
+    date: '2026-12-23', kind: 'improved', title: 'Redesigned character guides', view: 'guide',
+    text: 'Guides now go step by step: pick a team, see what to invest in, then follow the new move list for the opener and loop.'
+  },
+  {
     date: '2026-12-21', kind: 'new', title: 'Move variants and hit conditions', view: 'builder',
     text: 'In the Mechanics Builder, a move can be marked as a variant of another, so rules for one cover both, and each hit can have its own condition, like only landing while on field.'
   },

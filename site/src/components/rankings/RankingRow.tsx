@@ -9,7 +9,7 @@ import { ArrowUpIcon, CalculatorIcon, GuideIcon, PinIcon } from '../common/icons
 import { IMAGE_FOLDERS } from '../../data/db';
 import { RankingTimelinePanel } from './RankingTimelinePanel';
 import { useRankedResults, rosterOf } from './useRankedResults';
-import { loadSavedRotation } from '../../store/loadSavedRotation';
+import { openInCalculator } from '../../store/loadSavedRotation';
 import { useComparisonStore } from '../../store/useComparisonStore';
 import { DataLoader } from '../../utils/DataLoader';
 import { rotationTypeKey, rotationTypeLabel } from '../../data/rotationTypes';
@@ -97,8 +97,7 @@ export const RankingRow: React.FC<RankingRowProps> = ({ rank, entry, activeTab, 
       alert(err?.message || String(err));
       return;
     }
-    await loadSavedRotation(run);
-    goTo(calculatorPath(2));
+    await openInCalculator(run);
   };
 
   // Recalculates, then opens the Calculator to show it.

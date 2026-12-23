@@ -1,5 +1,5 @@
 // Team, Sequence, Weapon and Echo comparisons.
-import React from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ComparisonTable } from './ComparisonTable';
 import type { ComparisonRow } from './ComparisonTable';
 import { RangeSlider } from '../common/RangeSlider';
@@ -8,10 +8,11 @@ import { SegmentedToggle } from '../common/SegmentedToggle';
 import type { RangeValue } from '../common/RangeSlider';
 import { tip } from '../../utils/Common';
 import { IMAGE_FOLDERS } from '../../data/db';
-import { rotationTypeLabel } from '../../data/rotationTypes';
+import { ROTATION_TYPE_LABELS, rotationTypeKey, rotationTypeLabel } from '../../data/rotationTypes';
+import { formatStars } from '../../data/difficulty';
 import { metricValue, rankEndpoints, weaponsForUnit } from './guideModel';
 import { selectableOptions } from '../../utils/selectableContent';
-import type { GuideJob, GuideMeasure, GuideScope, SequenceDef, WeaponDef, EchoDef, EchoSetDef, EchoBuild, EchoCompare, GuideConfig, TeamDef } from './guideModel';
+import type { GuideJob, GuideEntry, GuideTeamGroup, GuideMeasure, GuideScope, SequenceDef, WeaponDef, EchoDef, EchoSetDef, EchoBuild, EchoCompare, TeamDef } from './guideModel';
 import type { GuideSummaries } from './useGuideCalc';
 
 interface SectionProps {
@@ -33,38 +34,112 @@ const rowValue = (summaries: GuideSummaries, job: GuideJob, unit: string, measur
 
 // --- Teams --------------------------------------------------------------------------------
 
-export const TeamComparison: React.FC<SectionProps & { defs: TeamDef[]; onSelect: (config: GuideConfig) => void }> = ({
-  unit, measure, summaries, defs, onSelect
-}) => {
-  const baselineJob = defs.find(def => def.isCurrent)?.job;
-  const rows: ComparisonRow[] = defs
-    .map(def => ({
-      key: def.group.key,
-      label: def.group.label,
-      labelTooltip: def.group.label,
-      values: [rowValue(summaries, def.job, unit, measure)],
-      tag: rotationTypeLabel(def.group.rotationType, def.job.entry.difficulty),
-      isSelected: def.isCurrent,
-      error: summaries.error(def.job.key)
-    }))
-    // Best first; pending last.
-    .sort((a, b) => (b.values[0] ?? -1) - (a.values[0] ?? -1));
+const PAGE_SIZE = 10;
+
+const starsRange = (stars: number[]): string => {
+  const [low, high] = [formatStars(Math.min(...stars)), formatStars(Math.max(...stars))];
+  return low === high ? low : `${low} → ${high}`;
+};
+
+/** Each team's ranked rotations, as saved in Rankings: nothing is calculated here. */
+/**
+ * Rows the card has room for in a column of set height, leaving some for Show More when they don't all fit.
+ * PAGE_SIZE when the column grows with its cards instead.
+ */
+function useFittingRows(cardRef: React.RefObject<HTMLDivElement | null>, rowCount: number): number {
+  const [fit, setFit] = useState(PAGE_SIZE);
+  const footerHeight = useRef(0);
+  const measure = useCallback(() => {
+    const card = cardRef.current;
+    const table = card?.querySelector('.guide-cmp-table');
+    const row = table?.querySelector('.guide-cmp-row > span');
+    const column = card?.parentElement;
+    if (!card || !table || !row || !column?.lastElementChild) return;
+    if (getComputedStyle(table).overflowY !== 'auto') return setFit(PAGE_SIZE);
+    const cardBottom = card.getBoundingClientRect().bottom;
+    const padding = parseFloat(getComputedStyle(card).paddingBottom);
+    const cardsBelow = column.lastElementChild.getBoundingClientRect().bottom - cardBottom;
+    const { top, bottom: tableBottom } = table.getBoundingClientRect();
+    const room = column.getBoundingClientRect().bottom - cardsBelow - padding - top;
+    if (card.querySelector('.ranking-pagination')) footerHeight.current = cardBottom - padding - tableBottom;
+    const rowsIn = (height: number) => Math.max(1, Math.floor((height + 1) / row.getBoundingClientRect().height));
+    setFit(rowCount <= rowsIn(room) ? rowCount : rowsIn(room - footerHeight.current));
+  }, [cardRef, rowCount]);
+  // Before paint, and again once Show More's height is known.
+  useLayoutEffect(measure);
+  useEffect(() => {
+    const column = cardRef.current?.parentElement;
+    if (!column) return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(column);
+    return () => observer.disconnect();
+  }, [cardRef, measure]);
+  return fit;
+}
+
+export const TeamComparison: React.FC<Pick<SectionProps, 'unit' | 'measure'> & {
+  defs: TeamDef[];
+  selected: GuideEntry;
+  onSelect: (group: GuideTeamGroup, entry: GuideEntry) => void;
+}> = ({ unit, measure, defs, selected, onSelect }) => {
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [extra, setExtra] = useState(0);
+  const shown = useFittingRows(cardRef, defs.length) + extra;
+  const valueOf = (entry: GuideEntry) => metricValue(entry.saved ?? undefined, unit, measure);
+  const best = (row: ComparisonRow) => { const [v] = row.values; return (Array.isArray(v) ? v[1] : v) ?? -1; };
+  const bestFirst = (a: ComparisonRow, b: ComparisonRow) => best(b) - best(a);
+
+  const rows = defs.map((def): ComparisonRow => {
+    const rotations = def.rotations.map(({ entry, detail }): ComparisonRow => ({
+      key: entry.id,
+      label: ROTATION_TYPE_LABELS[rotationTypeKey(entry.rotationType)],
+      labelTooltip: detail || undefined,
+      values: [valueOf(entry)],
+      tag: entry.difficulty && formatStars(entry.difficulty.stars),
+      isSelected: entry.id === selected.id
+    })).sort(bestFirst);
+    const team = { label: def.label, labelTooltip: def.label, isSelected: rotations.some(r => r.isSelected) };
+    if (rotations.length === 1) {
+      const [{ entry, detail }] = def.rotations;
+      return { ...rotations[0], ...team, tag: rotationTypeLabel(entry.rotationType, entry.difficulty), tagTooltip: detail || undefined };
+    }
+    const values = rotations.map(r => r.values[0]).filter(v => typeof v === 'number');
+    const stars = def.rotations.flatMap(({ entry }) => (entry.difficulty ? [entry.difficulty.stars] : []));
+    return {
+      ...team,
+      key: def.key,
+      values: [values.length > 0 ? [Math.min(...values), Math.max(...values)] : null],
+      tag: stars.length > 0 ? starsRange(stars) : undefined,
+      tagTooltip: `${rotations.length} rotations`,
+      children: rotations
+    };
+  }).sort(bestFirst);
+  // The selected team is always listed.
+  const selectedIsPastEnd = rows.findIndex(row => row.isSelected) >= shown;
+  const visible = rows.filter((row, i) => i < (selectedIsPastEnd ? shown - 1 : shown) || row.isSelected);
 
   return (
-    <div className="results-card guide-cmp-card guide-team-cmp">
+    <div ref={cardRef} className="results-card guide-cmp-card guide-team-cmp">
       <div className="results-card-header">
-        <span {...tip('Units on the selected team keep their investment; others are S0R1')}>Team Comparison ({scopeLabel(measure.scope)})</span>
+        <span {...tip('Results from Rankings, at each rotation\'s own investment')}>Team Comparison</span>
       </div>
       <ComparisonTable
         columns={[{ label: scopeLabel(measure.scope) }]}
-        rows={rows}
+        rows={visible}
         unitLabel={measure.metric.toUpperCase()}
-        baseline={baselineJob ? rowValue(summaries, baselineJob, unit, measure) : undefined}
+        baseline={valueOf(selected)}
         onSelectRow={key => {
-          const def = defs.find(d => d.group.key === key);
-          if (def) onSelect(def.config);
+          const picked = defs.flatMap(d => d.rotations).find(({ entry }) => entry.id === key);
+          if (picked) onSelect(picked.group, picked.entry);
         }}
       />
+      {rows.length > visible.length && (
+        <div className="ranking-pagination">
+          <button type="button" className="base-btn text-xs" onClick={() => setExtra(n => n + PAGE_SIZE)}>
+            Show More ({rows.length - visible.length} left)
+          </button>
+        </div>
+      )}
     </div>
   );
 };
@@ -91,7 +166,7 @@ export const SequenceComparison: React.FC<SectionProps & { defs: SequenceDef[]; 
 
   return (
     <div className="results-card guide-cmp-card">
-      <div className="results-card-header"><span>Sequence Value ({scopeLabel(measure.scope)})</span></div>
+      <div className="results-card-header"><span>Sequence Value</span></div>
       <ComparisonTable
         columns={[{ label: scopeLabel(measure.scope) }]}
         rows={rows}
@@ -138,7 +213,7 @@ export const WeaponComparison: React.FC<SectionProps & {
   return (
     <div className="results-card guide-cmp-card">
       <div className="results-card-header">
-        <span>Weapon Comparison ({scopeLabel(measure.scope)})</span>
+        <span>Weapon Comparison</span>
       </div>
       <div className="guide-cmp-controls">
         <div className="guide-cmp-rank-range">
@@ -222,7 +297,7 @@ export const EchoComparison: React.FC<SectionProps & {
   return (
     <div className="results-card guide-cmp-card">
       <div className="results-card-header">
-        <span>Echo Build Comparison ({scopeLabel(measure.scope)})</span>
+        <span>Echo Build Comparison</span>
         <div className="results-card-header-controls">
           <SegmentedToggle
             ariaLabel="Echo main stats compared"

@@ -7,8 +7,7 @@ import { HomeIcon, InfoIcon, HeartIcon, DiscordIcon, PatreonIcon, MenuIcon, Clos
 import type { IconProps } from './common/icons';
 import { ActionsMenuButton } from './common/ActionsMenuButton';
 import { SITE_FEATURES, SITE_LINKS } from '../data/db';
-import { guidePath, viewPath } from '../config/routes';
-import { goTo } from '../hooks/useRoute';
+import { viewPath } from '../config/routes';
 import { RouteLink } from './common/RouteLink';
 
 // Entries with a blank URL are skipped.
@@ -108,11 +107,6 @@ export const Header: React.FC<HeaderProps> = ({ currentView, onNavClick, guideCh
       <div className="header-right">
         {currentView === 'builder' && activeChar !== null && (
           <button id="back-to-grid-btn" className="base-btn" onClick={() => setActiveChar(null)}>
-            Back to Library
-          </button>
-        )}
-        {currentView === 'guide' && guideCharacter && (
-          <button className="base-btn" onClick={() => goTo(guidePath())}>
             Back to Library
           </button>
         )}

@@ -137,6 +137,10 @@ export function timingLabel(row: any): string {
   return index >= 0 ? `${name} ${index}` : name;
 }
 
+/** The timing a row ran with: Auto gives what it settled on. */
+export const usedTiming = (row: any): string =>
+  (parseTiming(row.timing).kind === 'Auto' && row._autoTimingChoice) || timingLabel(row);
+
 /** Splits rows into opener, loop template and ending rows. */
 export function splitLoopSegments(
   contentRows: any[],

@@ -27,6 +27,12 @@ export async function runFullCalculation(input: CalcInput, substatWorth = true):
   return { results, evaluatedRows, loopStartIndex };
 }
 
+/** Opener and loop move timings only, ahead of the pool's queue. */
+export async function runTimings(input: CalcInput, isCancelled?: () => boolean): Promise<{ evaluatedRows: any[]; loopStartIndex: number }> {
+  const { evaluatedRows, loopStartIndex } = await postToWorkerPool({ ...(await buildCalcRequest(input)), timingsOnly: true }, isCancelled, true);
+  return { evaluatedRows, loopStartIndex };
+}
+
 // Substat worth only, on a pool lane.
 export async function runSubstatWorthCalculation(input: CalcInput, isCancelled?: () => boolean): Promise<NonNullable<RotationResults['substatWorth']>> {
   const { substatWorth } = await postToWorkerPool({ ...(await buildCalcRequest(input)), substatWorthOnly: true }, isCancelled, true);

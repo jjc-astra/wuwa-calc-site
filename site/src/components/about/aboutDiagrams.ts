@@ -799,15 +799,16 @@ export const DIAGRAMS = {
       C0["opened from a ranking<br/>(?rotation=id): that run's<br/>team and investment"]:::store
       C1{"saved selection still valid?<br/>(wuwa_guide_selection)"}
       C1 -- yes --> C2["saved config, rank range,<br/>added weapons, Show Inputs"]:::store
-      C1 -- no --> C3["defaultConfig: best Default-type team (else<br/>any) at S0R1; 4-stars keep theirs"]:::store
+      C1 -- no --> C3["defaultConfig: best Default rotation, else the best<br/>Optimized under 2★, then 2.5★; at S0R1,<br/>4-stars keep theirs"]:::store
       C4["changed by: Team Setup, picking a<br/>comparison row, Show in Guide<br/>(configFromEntry)"]:::ui
       C2 ~~~ C4
       C0 ~~~ C1
     end
     subgraph Jobs["guideView → jobs"]
       direction TB
-      J1["jobForConfig: the chosen set build's submissions;<br/>pickRotationEntry: highest sequence ≤ the selection<br/>(else the lowest), then the selected weapons; buildTeam applies sequence,<br/>weapon, rank, echo build"]:::logic
-      J1 --> J2["selected + comparison rows: teams (best 8,<br/>shared units keep their investment); S0–S6; echo builds<br/>43311 (each 3-cost pair of Ele, scalar and stats<br/>the kit scales with, e.g. ER), 44111, 41111<br/>(+ submitted); set builds<br/>(if 2+); weapons (team's, added, selected) at<br/>each end of the rank range"]:::logic
+      J1["jobForConfig: the chosen set build's submissions;<br/>pickRotationEntry: highest sequence ≤ the selection<br/>(else the lowest), then the selected weapons,<br/>then the picked rotation; buildTeam applies sequence,<br/>weapon, rank, echo build"]:::logic
+      J1 --> J2["selected + comparison rows: S0–S6; echo builds<br/>43311 (each 3-cost pair of Ele, scalar and stats<br/>the kit scales with, e.g. ER), 44111, 41111<br/>(+ submitted); set builds<br/>(if 2+); weapons (team's, added, selected) at<br/>each end of the rank range"]:::logic
+      J4["teamDefs: a row per team, over all its rotations'<br/>ranked results; no jobs"]:::logic
       J2 --> J3["+ the default view's jobs; a job key =<br/>what would calculate differently"]:::logic
     end
     Page --> Cfg --> Jobs
@@ -826,6 +827,7 @@ export const DIAGRAMS = {
       direction TB
       R0["knownSummary: cached, else the ranked results<br/>file (ranked team, no Builder edits or<br/>WIP mechanics); shown at once"]:::data
       R0 --> R1["useGuideFullCalc(selected): cached → shown;<br/>else runFullCalculation without substat worth<br/>(main lane; a changed team's ER refitted first),<br/>also filling its summary; holdPool leaves<br/>2 pool lanes to the rest meanwhile"]:::worker
+      R0 --> R4["runTimings: opener and loop timings,<br/>first on the pool, for MoveListPanel"]:::worker
       R1 --> R3["runSubstatWorthCalculation:<br/>next free pool lane"]:::worker
       R1 --> R2["useGuideSummaries(all jobs): skips known /<br/>failed, shares in-flight; runSummaryCalculation<br/>(runWithRefittedEnergy off the ranked build)<br/>on the pool, cancelled once unwanted"]:::worker
     end
@@ -838,7 +840,7 @@ export const DIAGRAMS = {
     end
     subgraph Shown["shown"]
       direction TB
-      U1["Team Setup, EchoStatsPanel (Required ER),<br/>Results panels via ResultsSourceContext,<br/>RotationTimeline"]:::ui
+      U1["Team Setup, EchoStatsPanel (Required ER),<br/>MoveListPanel; Details: RotationTimeline, Results<br/>panels via ResultsSourceContext"]:::ui
       U2["Comparisons: metricValue DPS / DPR,<br/>Team / Personal, per DPS window, % of the selected;<br/>GuideRankings"]:::ui
       U1 ~~~ U2
     end

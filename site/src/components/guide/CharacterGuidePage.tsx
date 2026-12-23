@@ -1,4 +1,4 @@
-// Character Guide: a character's ranked teams, results, timeline and comparisons.
+// Character Guide: Team, Invest and Play for a character, then the details and rankings.
 import React, { useEffect, useMemo, useState } from 'react';
 import { RotationTypeBadge, RankingTagBadges } from '../rankings/RankingRow';
 import { useRankedResults } from '../rankings/useRankedResults';
@@ -11,8 +11,7 @@ import { guidePath, linkedRotation, viewPath } from '../../config/routes';
 import { goTo } from '../../hooks/useRoute';
 import { AvatarIcon } from '../common/AvatarIcon';
 import { RouteLink } from '../common/RouteLink';
-import { RankingsIcon } from '../common/icons';
-import { CharacterSwitcher } from './CharacterSwitcher';
+import { CalculatorIcon, RankingsIcon } from '../common/icons';
 import { LibraryCard, LibrarySection, LibrarySearchInput, matchesLibrarySearch } from '../common/LibraryGrid';
 import { IconSelect } from '../common/IconSelect';
 import { Dropdown } from '../common/Dropdown';
@@ -26,16 +25,19 @@ import { TeamContributionPanel } from '../results/TeamContributionPanel';
 import { RotationTimePanel } from '../results/RotationTimePanel';
 import { SubstatWorthChart } from '../results/SubstatWorthChart';
 import { DpsWindowSelect } from '../results/DpsWindowSelect';
-import type { DpsWindowKey } from '../../types/results';
+import type { DpsWindowKey, EnergyRequirement } from '../../types/results';
+import { formatStars } from '../../data/difficulty';
 import { RotationTimeline } from '../timeline/RotationTimeline';
 import { GuideRankings } from './GuideRankings';
 import { EchoStatsPanel } from './EchoStatsPanel';
+import { MoveListPanel } from './MoveListPanel';
 import { TeamComparison, SequenceComparison, WeaponComparison, EchoComparison } from './GuideComparisons';
 import {
   FULL_RANK_RANGE, groupTeams, defaultConfig, configFromEntry, findGroupFor, weaponsForUnit,
   guideView, teamDefs, isValidConfig, setBuildOptions, setSignatureOfJob
 } from './guideModel';
 import { useGuideSelectionStore } from '../../store/useGuideSelectionStore';
+import { openInCalculator } from '../../store/loadSavedRotation';
 import { selectableOptions } from '../../utils/selectableContent';
 import { teamCharacters } from '../../utils/TeamUtils';
 import type { GuideSelection } from '../../store/useGuideSelectionStore';
@@ -138,7 +140,7 @@ const GuideContent: React.FC<GuideContentProps> = ({ character, entries, guideEn
     config: linkedConfig ?? (saved?.config && isValidConfig(saved.config, groups) ? saved.config : null),
     rankRange: saved?.rankRange ?? FULL_RANK_RANGE,
     addedWeapons: saved?.addedWeapons ?? [],
-    showInputs: saved?.showInputs ?? true
+    showInputs: saved?.showInputs ?? false
   }));
   const updateSelection = (patch: Partial<GuideSelection>) => {
     const next = { ...selection, ...patch };
@@ -155,7 +157,7 @@ const GuideContent: React.FC<GuideContentProps> = ({ character, entries, guideEn
   const addedWeapons = useMemo(() => selection.addedWeapons ?? [], [selection.addedWeapons]);
   const setPicked = (config: GuideConfig | null) => updateSelection({ config });
   const setRankRange = (range: RangeValue) => updateSelection({ rankRange: range });
-  const showInputs = selection.showInputs ?? true;
+  const showInputs = selection.showInputs ?? false;
   const setShowInputs = (show: boolean) => updateSelection({ showInputs: show });
   const [metric, setMetric] = useState<GuideMetric>('dps');
   const [scope, setScope] = useState<GuideScope>('team');
@@ -179,14 +181,11 @@ const GuideContent: React.FC<GuideContentProps> = ({ character, entries, guideEn
   const selectedJob = view?.selectedJob ?? null;
   const defaultJob = defaultView?.selectedJob ?? null;
 
+  const teamDefList = useMemo(() => teamDefs(groups), [groups]);
   // Shown view first, then the default view (also the Rankings baseline).
-  const teamDefList = useMemo(() => (config && view ? teamDefs(groups, config, view.selectedJob) : []), [groups, config, view]);
-  const allJobs = useMemo(
-    () => [...teamDefList.map(d => d.job), ...(view?.jobs ?? []), ...(defaultView?.jobs ?? [])],
-    [teamDefList, view, defaultView]
-  );
+  const allJobs = useMemo(() => [...(view?.jobs ?? []), ...(defaultView?.jobs ?? [])], [view, defaultView]);
 
-  const isDefaultConfig = !picked || JSON.stringify(picked) === JSON.stringify(defaultCfg);
+  const isDefaultConfig = selectedJob?.key === defaultJob?.key;
   const cacheReady = useGuideCache(character, guideEntries, allJobs);
 
   // Before useGuideSummaries.
@@ -222,6 +221,7 @@ const GuideContent: React.FC<GuideContentProps> = ({ character, entries, guideEn
 
   const isLoading = full.status === 'loading';
   const { run, substatRun } = full;
+  const moves = full.timings ?? run;
   const sourceOf = (shown: typeof full.preview, isStale: boolean): ResultsSource => ({
     results: shown?.results ?? null, units: teamCharacters(shown?.team ?? []), isStale, pinned: null, allowPin: false, allowSubstatToggle: false, scope
   });
@@ -234,14 +234,20 @@ const GuideContent: React.FC<GuideContentProps> = ({ character, entries, guideEn
         <div className="guide-hero-text">
           <h2>{character}</h2>
           <span className="text-dim">
-            {DataLoader.characterDB[character]?.element} · {DataLoader.characterDB[character]?.weaponType} · {groups.length} ranked team{groups.length === 1 ? '' : 's'}
+            {DataLoader.characterDB[character]?.element} · {DataLoader.characterDB[character]?.weaponType} · {teamDefList.length} ranked team{teamDefList.length === 1 ? '' : 's'}
           </span>
         </div>
         {summaries.pending > 0 && (
           <span className="guide-progress">Calculating {summaries.total - summaries.pending} / {summaries.total}</span>
         )}
+        <HeroStats
+          dps={source.results?.dpsStats.twoMinDps}
+          stars={selectedJob.entry.difficulty?.stars}
+          energy={source.results?.energyRequirements?.[character]}
+          isStale={source.isStale}
+        />
         <div className="guide-hero-actions">
-          <CharacterSwitcher placeholder="Switch Character" current={character} />
+          <RouteLink className="base-btn text-xs" href={guidePath()} onNavigate={() => goTo(guidePath())}>Back to Library</RouteLink>
           <RouteLink className="base-btn text-xs" href={viewPath('rankings')} onNavigate={openRankings}>
             <RankingsIcon size={14} /> View in Rankings
           </RouteLink>
@@ -252,8 +258,16 @@ const GuideContent: React.FC<GuideContentProps> = ({ character, entries, guideEn
       {!source.results && isLoading && <div className="results-empty">Calculating rotation...</div>}
 
       <ResultsSourceContext.Provider value={source}>
-        <div className="guide-columns">
-          <div className="guide-column">
+        <div className="guide-grid">
+          <StepHeading step="team" title="1. Team" note="Who to play with" />
+          <div className="guide-column is-team">
+            <TeamComparison
+              unit={character}
+              measure={measure}
+              defs={teamDefList}
+              selected={selectedJob.entry}
+              onSelect={(entryGroup, entry) => setPicked(configFromEntry(entryGroup, entry))}
+            />
             <GuideConfigPanel
               group={group}
               config={config}
@@ -264,69 +278,54 @@ const GuideContent: React.FC<GuideContentProps> = ({ character, entries, guideEn
               onSlotChange={updateSlot}
               onReset={() => setPicked(null)}
             />
-            <EchoStatsPanel slot={(full.status === 'ready' && run ? run.team : selectedJob.team)[unitIdx]} />
-            <div className="guide-column-header">
-              <div className="panel-header-main">Results</div>
-            </div>
-            {source.results && (
-              <>
-                <DpsPanel />
-                {selectedJob && <GuideDifficulty entry={selectedJob.entry} />}
-                <div className="guide-pair-weighted guide-pair-contribution">
-                  <RotationTimePanel />
-                  <TeamContributionPanel />
-                </div>
-              </>
-            )}
           </div>
 
-          <div className="guide-column">
-            <div className="guide-column-header">
-              <div className="panel-header-main">Comparisons</div>
-              <SegmentedToggle
-                ariaLabel="Comparison scope"
-                value={scope}
-                onChange={setScope}
-                options={[
-                  { value: 'personal', label: 'Personal' },
-                  { value: 'team', label: 'Team' }
-                ]}
-              />
-              <SegmentedToggle
-                ariaLabel="Comparison metric"
-                value={metric}
-                onChange={setMetric}
-                options={[
-                  { value: 'dps', label: 'DPS' },
-                  { value: 'dpr', label: 'DPR' }
-                ]}
-              />
-              <DpsWindowSelect value={dpsWindow} onChange={setDpsWindow} />
-            </div>
-            <TeamComparison unit={character} measure={measure} summaries={summaries} defs={teamDefList} onSelect={setPicked} />
-            <div className="guide-pair-weighted">
-              <SequenceComparison
-                unit={character}
-                measure={measure}
-                summaries={summaries}
-                defs={seqDefs}
-                selected={config.slots[unitIdx].sequence}
-                onSelect={sequence => updateSlot(unitIdx, { sequence })}
-              />
-              <WeaponComparison
-                unit={character}
-                measure={measure}
-                summaries={summaries}
-                defs={weapDefs}
-                baselineJob={selectedJob}
-                selectedWeapon={config.slots[unitIdx].weapon}
-                rankRange={rankRange}
-                onRankRangeChange={setRankRange}
-                onSelect={weapon => updateSlot(unitIdx, { weapon })}
-                onAdd={weapon => updateSelection({ addedWeapons: [...addedWeapons.filter(w => w !== weapon), weapon] })}
-                onRemove={weapon => updateSelection({ addedWeapons: addedWeapons.filter(w => w !== weapon) })}
-              />
-            </div>
+          <StepHeading step="invest" title="2. Invest" note="What to equip and upgrade">
+            <SegmentedToggle
+              ariaLabel="Comparison scope"
+              value={scope}
+              onChange={setScope}
+              options={[
+                { value: 'personal', label: 'Personal' },
+                { value: 'team', label: 'Team' }
+              ]}
+            />
+            <SegmentedToggle
+              ariaLabel="Comparison metric"
+              value={metric}
+              onChange={setMetric}
+              options={[
+                { value: 'dps', label: 'DPS' },
+                { value: 'dpr', label: 'DPR' }
+              ]}
+            />
+            <DpsWindowSelect value={dpsWindow} onChange={setDpsWindow} />
+          </StepHeading>
+          <div className="guide-invest-pair">
+            <SequenceComparison
+              unit={character}
+              measure={measure}
+              summaries={summaries}
+              defs={seqDefs}
+              selected={config.slots[unitIdx].sequence}
+              onSelect={sequence => updateSlot(unitIdx, { sequence })}
+            />
+            <WeaponComparison
+              unit={character}
+              measure={measure}
+              summaries={summaries}
+              defs={weapDefs}
+              baselineJob={selectedJob}
+              selectedWeapon={config.slots[unitIdx].weapon}
+              rankRange={rankRange}
+              onRankRangeChange={setRankRange}
+              onSelect={weapon => updateSlot(unitIdx, { weapon })}
+              onAdd={weapon => updateSelection({ addedWeapons: [...addedWeapons.filter(w => w !== weapon), weapon] })}
+              onRemove={weapon => updateSelection({ addedWeapons: addedWeapons.filter(w => w !== weapon) })}
+            />
+          </div>
+          <EchoStatsPanel slot={(full.status === 'ready' && run ? run.team : selectedJob.team)[unitIdx]} />
+          <div className="guide-invest-pair is-echoes">
             <EchoComparison
               unit={character}
               measure={measure}
@@ -345,27 +344,52 @@ const GuideContent: React.FC<GuideContentProps> = ({ character, entries, guideEn
               </ResultsSourceContext.Provider>
             )}
           </div>
-        </div>
-      </ResultsSourceContext.Provider>
 
-      {run && (
-        <div className="guide-section">
-          <div className="guide-column-header">
-            <div className="panel-header-main">Timeline</div>
-            <label className="toolbar-toggle-label">
-              <input type="checkbox" checked={showInputs} onChange={e => setShowInputs(e.target.checked)} /> Show Inputs
-            </label>
-          </div>
-          <div className={`results-card guide-timeline-card ${isLoading ? 'is-stale' : ''}`}>
-            <RotationTimeline
-              evaluatedRows={run.evaluatedRows}
-              team={run.team}
-              loopStartIndex={run.loopStartIndex}
-              showInputs={showInputs}
-            />
-          </div>
+          <StepHeading step="play" title="3. Play" note="What to press">
+            <button
+              type="button"
+              className="base-btn text-xs guide-icon-btn"
+              disabled={!run || isLoading}
+              onClick={() => { if (run) openInCalculator({ ...selectedJob.entry.run, team: run.team }); }}
+            >
+              <CalculatorIcon size={14} /> Open in Calculator
+            </button>
+          </StepHeading>
+          {moves && (
+            <div className="guide-column is-play">
+              <MoveListPanel unit={character} mainDps={selectedJob.team[0].character} evaluatedRows={moves.evaluatedRows} loopStartIndex={moves.loopStartIndex} isStale={isLoading && !full.timings} />
+            </div>
+          )}
         </div>
-      )}
+
+        {source.results && (
+          <div className="guide-grid guide-details">
+            <StepHeading step="details" title="Details" note="Why the number is what it is" />
+            {run && (
+              <div className="guide-section guide-timeline">
+                <div className="guide-section-header">
+                  <div className="panel-header-main">Timeline</div>
+                  <label className="toolbar-toggle-label">
+                    <input type="checkbox" checked={showInputs} onChange={e => setShowInputs(e.target.checked)} /> Show Inputs
+                  </label>
+                </div>
+                <div className={`results-card guide-timeline-card ${isLoading ? 'is-stale' : ''}`}>
+                  <RotationTimeline
+                    evaluatedRows={run.evaluatedRows}
+                    team={run.team}
+                    loopStartIndex={run.loopStartIndex}
+                    showInputs={showInputs}
+                  />
+                </div>
+              </div>
+            )}
+            <GuideDifficulty entry={selectedJob.entry} />
+            <RotationTimePanel />
+            <DpsPanel />
+            <TeamContributionPanel />
+          </div>
+        )}
+      </ResultsSourceContext.Provider>
 
       <GuideRankings
         unit={character}
@@ -376,6 +400,22 @@ const GuideContent: React.FC<GuideContentProps> = ({ character, entries, guideEn
     </>
   );
 };
+
+const HeroStats: React.FC<{ dps?: number; stars?: number; energy?: EnergyRequirement; isStale: boolean }> = ({ dps, stars, energy, isStale }) => (
+  <div className={`guide-hero-stats ${isStale ? 'is-stale' : ''}`}>
+    <div><b>{dps === undefined ? '—' : Math.round(dps).toLocaleString()}</b><span>2-Min DPS</span></div>
+    <div><b>{stars === undefined ? '—' : formatStars(stars)}</b><span>Difficulty</span></div>
+    <div><b>{typeof energy?.required === 'number' ? `${energy.required.toFixed(1)}%` : '—'}</b><span>ER Needed</span></div>
+  </div>
+);
+
+const StepHeading: React.FC<{ step: string; title: string; note: string; children?: React.ReactNode }> = ({ step, title, note, children }) => (
+  <div className={`guide-step-heading is-${step}`}>
+    <h3>{title}</h3>
+    <span className="guide-step-note">{note}</span>
+    {children && <div className="guide-step-controls">{children}</div>}
+  </div>
+);
 
 const GuideDifficulty: React.FC<{ entry: RankingEntry }> = ({ entry }) => (
   <DifficultyPanel ranked={useRankedResults(entry)?.results.difficulty} />
@@ -407,9 +447,7 @@ const GuideConfigPanel: React.FC<GuideConfigPanelProps> = ({ group, config, unit
         <div className="results-card-header-controls">
           <RotationTypeBadge type={group.rotationType} difficulty={selectedJob.entry.difficulty} />
           <RankingTagBadges tags={selectedJob.entry.tags} issues={results?.results.issues} />
-          {isDefault
-            ? <span className="guide-default-badge caps-tag pill-badge outline-badge">Default Setup</span>
-            : <button type="button" className="base-btn text-xs guide-reset-btn" onClick={onReset}>Reset</button>}
+          {!isDefault && <button type="button" className="base-btn text-xs guide-reset-btn" onClick={onReset}>Reset</button>}
         </div>
       </div>
 

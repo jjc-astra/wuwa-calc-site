@@ -9,7 +9,7 @@ export interface GuideSelection {
   config: GuideConfig | null;
   rankRange: RangeValue;
   addedWeapons?: string[];
-  // Show Inputs (default on).
+  // Show Inputs (default off).
   showInputs?: boolean;
 }
 
@@ -26,7 +26,15 @@ export const useGuideSelectionStore = create<GuideSelectionState>()(
     }),
     {
       name: 'wuwa_guide_selection',
-      storage: persistStorage()
+      storage: persistStorage(),
+      version: 1,
+      // Version 0 saved Show Inputs as on with every pick.
+      migrate: saved => {
+        const { selections = {} } = (saved ?? {}) as Partial<GuideSelectionState>;
+        return {
+          selections: Object.fromEntries(Object.entries(selections).map(([name, sel]) => [name, { ...sel, showInputs: false }]))
+        } as GuideSelectionState;
+      }
     }
   )
 );

@@ -65,7 +65,7 @@ export const SubstatWorthChart: React.FC = () => {
   return (
     <div className={`results-card ${source.isStale ? 'is-stale' : ''}`}>
       <div className="results-card-header">
-        <span>Substat Worth ({mode === 'team' ? 'Team' : 'Personal'})</span>
+        <span>Substat Worth{!source.scope && ` (${mode === 'team' ? 'Team' : 'Personal'})`}</span>
         <div className="results-card-header-controls">
           {!source.scope && (
             <SegmentedToggle

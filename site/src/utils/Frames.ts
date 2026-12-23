@@ -55,6 +55,9 @@ export function frozenFramesWithin(span: number, start: number, freeze: number):
 /** e.g. 83.4 -> "1:23", for chart axes. */
 export const formatSecondsAsClock = (seconds: number): string => `${Math.floor(Math.round(seconds) / 60)}:${String(Math.round(seconds) % 60).padStart(2, '0')}`;
 
+/** "1.47s", or a dash for none. */
+export const formatSeconds = (seconds: number | undefined): string => (seconds ? `${seconds.toFixed(2)}s` : '—');
+
 /** "+1.47s", "-0.50s", "0.00s" */
 export const formatSignedSeconds = (seconds: number): string => `${seconds > 0 ? '+' : ''}${seconds.toFixed(2)}s`;
 

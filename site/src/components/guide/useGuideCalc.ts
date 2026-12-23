@@ -1,6 +1,6 @@
 // Character Guide calcs: one full calc for the selection, summaries for comparisons.
 import { useEffect, useReducer, useRef, useState } from 'react';
-import { runFullCalculation, runSubstatWorthCalculation, runSummaryCalculation } from '../../workers/runFullCalculation';
+import { runFullCalculation, runSubstatWorthCalculation, runSummaryCalculation, runTimings } from '../../workers/runFullCalculation';
 import { CancelledError, holdPool } from '../../workers/calcWorkerClient';
 import type { RotationSummary } from '../../types/results';
 import { DataLoader } from '../../utils/DataLoader';
@@ -110,6 +110,8 @@ export interface GuideFullCalc {
   status: 'idle' | 'loading' | 'ready' | 'error';
   // The selection's DPS and contribution when known before its run finishes.
   preview: Pick<CachedFullRun, 'results' | 'team'> | null;
+  // The selection's opener and loop timings, before its run finishes.
+  timings: Pick<CachedFullRun, 'evaluatedRows' | 'loopStartIndex'> | null;
   // Last finished run, shown stale while the next runs.
   run: CachedFullRun | null;
   // Last run with substat worth, which comes after the rest.
@@ -117,7 +119,7 @@ export interface GuideFullCalc {
   error: string | null;
 }
 
-const IDLE: GuideFullCalc = { status: 'idle', preview: null, run: null, substatRun: null, error: null };
+const IDLE: GuideFullCalc = { status: 'idle', preview: null, timings: null, run: null, substatRun: null, error: null };
 
 const summaryOf = ({ results }: CachedFullRun): RotationSummary => ({ dpsStats: results.dpsStats, contribution: results.contribution });
 
@@ -146,7 +148,7 @@ export function useGuideFullCalc(job: GuideJob | null): GuideFullCalc {
     const requestId = ++requestIdRef.current;
     const isCurrent = () => requestIdRef.current === requestId;
     const show = (run: CachedFullRun) => {
-      if (isCurrent()) setState(prev => ({ status: 'ready', preview: null, run, substatRun: run.results.substatWorth ? run : prev.substatRun, error: null }));
+      if (isCurrent()) setState(prev => ({ status: 'ready', preview: null, timings: null, run, substatRun: run.results.substatWorth ? run : prev.substatRun, error: null }));
     };
     const addSubstatWorth = async (run: CachedFullRun) => {
       if (run.results.substatWorth || !isCurrent()) return;
@@ -165,9 +167,12 @@ export function useGuideFullCalc(job: GuideJob | null): GuideFullCalc {
       } else {
         const known = knownSummary(job);
         setState(prev => ({
-          ...prev, status: 'loading', error: null,
+          ...prev, status: 'loading', error: null, timings: null,
           preview: known ? { results: { ...known, difficulty: undefined, substatWorth: null }, team: job.team } : null
         }));
+        // Its errors show with the full run's.
+        runTimings({ ...job.entry.run, team: job.team }, () => !isCurrent())
+          .then(timings => { if (isCurrent()) setState(prev => (prev.status === 'loading' ? { ...prev, timings } : prev)); }, () => {});
         const full = calculateFull(job);
         if (!known && !inflight.has(job.key)) track(job.key, full.then(summaryOf));
         run = await full;

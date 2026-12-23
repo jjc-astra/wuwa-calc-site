@@ -12,7 +12,7 @@ import type { TeamSlot } from '../../types';
 const TIMELINE_ROW_FIELDS = [
   'unit', 'action', 'moveName', 'input', 'inputType', 'priority', 'timing', '_autoTimingChoice', 'loopEndOverride',
   'gameTimeStart', 'gameTimePassed', 'duration', 'waitTime', 'cdWaitTime', 'freezeTime', 'freezeStart', 'animationCommitment',
-  'motionStopPauses', 'backOnFieldAt'
+  'motionStopPauses', 'backOnFieldAt', 'loopSplit', 'castTypes', 'spendsConcerto'
 ] as const;
 
 export const trimRowsForTimeline = (rows: any[]): any[] =>

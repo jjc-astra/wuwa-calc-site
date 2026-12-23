@@ -204,11 +204,12 @@ export function postToWorker(
   return { seq, result: mainLane.run(seq, type, payload), builderOverrides: payload.builderOverrides };
 }
 
-// What a pool run returns: summary or substat worth only.
+// What a pool run returns: summary, substat worth or move timings only.
 interface PoolRequest extends WorkerRequest {
   summaryOnly?: boolean;
   withIssues?: boolean;
   substatWorthOnly?: boolean;
+  timingsOnly?: boolean;
 }
 
 // Runs 'calculateDamage' on a pool lane. Rejects with CancelledError if cancelled while queued.

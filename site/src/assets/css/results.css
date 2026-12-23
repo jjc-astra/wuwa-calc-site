@@ -199,11 +199,10 @@
 .dps-list { display: flex; flex-direction: column; gap: var(--space-3); }
 .dps-row {
     display: grid;
-    grid-template-columns: 4.75rem minmax(0, 1fr) 3.5rem;
+    grid-template-columns: 4.75rem minmax(0, 1fr) 3.5rem 3.125rem;
     align-items: center;
     gap: var(--space-3);
 }
-.dps-list.is-compare .dps-row { grid-template-columns: 4.75rem minmax(0, 1fr) 3.5rem 3.125rem; }
 .dps-row-label {
     color: var(--text-main); white-space: nowrap;
 }
@@ -218,6 +217,18 @@
 .rotation-time-row .dps-row-label { overflow: hidden; text-overflow: ellipsis; }
 .rotation-time-row.is-unit > span { color: var(--char-theme-raw); }
 .dps-row-delta.is-down { color: var(--danger-text); }
+/* Stacked columns fill the card's height. */
+.dps-card { display: flex; flex-direction: column; }
+.dps-columns { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4); min-height: 10rem; }
+.dps-column { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
+.dps-column-plot { flex: 1; width: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: var(--space-2); }
+.dps-column-value { line-height: 1.25rem; font-size: var(--font-value); font-weight: bold; font-variant-numeric: tabular-nums; color: var(--text-main); }
+.dps-column-bar { flex-basis: 0; width: 100%; max-width: 3.5rem; display: flex; flex-direction: column-reverse; gap: 2px; border-radius: 0.25rem 0.25rem 0 0; overflow: hidden; opacity: 0.7; transition: opacity 0.15s; }
+.dps-column-bar > span { flex-basis: 0; min-height: 0; }
+.dps-column-label { color: var(--text-dim); white-space: nowrap; }
+.dps-column.is-main .dps-column-bar, .dps-column:hover .dps-column-bar { opacity: 1; }
+.dps-column.is-main .dps-column-value { font-size: 1.05rem; }
+.dps-column.is-main .dps-column-label { color: var(--text-main); }
 /* Difference bars grow from the center. */
 .dps-list.is-compare .bar-track { background: transparent; }
 .dps-zero-line { position: absolute; left: 50%; top: -0.1875rem; bottom: -0.1875rem; width: 1px; background: var(--text-dim); }

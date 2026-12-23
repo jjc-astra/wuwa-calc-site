@@ -4,6 +4,8 @@ import { buildRotationResults, buildRotationSummary, buildRotationSubstatWorth, 
 import { DataLoader, type DataSeed } from '../utils/DataLoader';
 import { applyBuilderOverridesToDataLoader, overriddenEntities } from './builderOverridePayload';
 import { getTeamEntityRefs } from '../utils/TeamUtils';
+import { splitLoopSegments } from '../logic/rotationRows';
+import { trimRowsForTimeline } from '../components/timeline/timelineLayout';
 import type { RotationIssues, RotationSummary } from '../types/results';
 
 let ready: Promise<void> | null = null;
@@ -94,6 +96,14 @@ function runTable(payload: any, withDamage: boolean) {
   return { baseRows, evaluatedRows, loopStartIndex: found.index, loopStartIsOverride: found.isOverride, shared };
 }
 
+// Opener and loop timings, without damage. The Ending Rotation's need its own run.
+function runTimings({ rows, team, options, enemy }: any) {
+  const evaluated = TimelineEngine.recalculateState(rows, team, { ...options, mode: 'lean' }, enemy);
+  const { index } = TimelineEngine.findLoopStart(evaluated, team[0]?.character);
+  const { openerRows, loopTemplate } = splitLoopSegments(evaluated.filter(row => row?.unit), index, true);
+  return { evaluatedRows: trimRowsForTimeline([...openerRows, ...loopTemplate]), loopStartIndex: openerRows.length };
+}
+
 // Second loop rep's issues; reuses the preview's second rep when it has one.
 function loopIssuesOf(baseRows: any[], payload: any, loopStartIndex: number, shared: SharedExtendedRun) {
   const preview = shared.run;
@@ -150,6 +160,8 @@ worker.onmessage = async (e: MessageEvent) => {
         loopErrors,
         loopWarnings
       });
+    } else if (type === 'calculateDamage' && payload.timingsOnly) {
+      worker.postMessage({ id, ok: true, ...runTimings(payload) });
     } else if (type === 'calculateDamage') {
       const { team, options, enemy, endingRotationEnabled, endRotationStartsEarlier } = payload;
 

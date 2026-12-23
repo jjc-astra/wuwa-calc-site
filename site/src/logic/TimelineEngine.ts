@@ -161,6 +161,8 @@ export class TimelineEngineClass {
   damageQueue: QueuedHit[] = [];
   currentGlobalGameTime = 0;
   currentGlobalRealTime = 0;
+  // The last game freeze, in real time.
+  _lastFreeze = { start: 0, frames: 0 };
   isRecalculating = false;
   lastSwapOutTime: Record<string, number> = {};
   _localBuffCache: Record<string, Effect> = {};
@@ -220,6 +222,7 @@ export class TimelineEngineClass {
     this.damageQueue = [];
     this.currentGlobalGameTime = 0;
     this.currentGlobalRealTime = 0;
+    this._lastFreeze = { start: 0, frames: 0 };
     this.lastSwapOutTime = {};
     this._localBuffCache = {};
     this._eventChain = [];
@@ -1232,7 +1235,7 @@ export class TimelineEngineClass {
         currentData._autoTimingChoice = 'Swap';
       } else {
         cutAtWindow();
-        currentData._autoTimingChoice = 'Cancel';
+        currentData._autoTimingChoice = autoCancel ? 'Cancel' : 'Full';
       }
     } else if (timing.kind === 'Outro_LastHit' && nextIsOutro) {
       intoOutro(true);
@@ -1312,6 +1315,7 @@ export class TimelineEngineClass {
     };
 
     this._processQueuedHits(currentData, realTimePassed, activeTeam, activeRows, team, elapsedReal => advanceGameTimeTo(gameTimeAt(elapsedReal)), freezeFrames, freezeStart);
+    if (freezeFrames > 0) this._lastFreeze = { start: this.currentGlobalRealTime + freezeStart, frames: freezeFrames };
     this.currentGlobalRealTime += realTimePassed;
     advanceGameTimeTo(gameTimePassed);
   }
@@ -1535,9 +1539,10 @@ export class TimelineEngineClass {
         const hitName = nextHit.originMoveData.name + (nextHit.totalHits > 1 ? ` (Hit ${nextHit.hitIndex + 1})` : '');
         if (!nextHit.originRow._pendingHits) nextHit.originRow._pendingHits = [];
 
-        // Game time at landing; late hits (Simultaneous rows) are dated back.
+        // Game time at landing; late hits (Simultaneous rows) are dated back, less any freeze since.
         const lateBy = Math.max(0, this.currentGlobalRealTime - nextHit.executeAt);
-        const hitGameTime = this.currentGlobalGameTime - lateBy;
+        const frozen = frozenFramesWithin(lateBy, this._lastFreeze.start - nextHit.executeAt, this._lastFreeze.frames);
+        const hitGameTime = this.currentGlobalGameTime - (lateBy - frozen);
         nextHit.originRow._pendingHits.push({
           config: {
             hitMult: nextHit.hitMult, provider: nextHit.origin.caster, dmgTypes: nextHit.originMoveData.dmgTypes,

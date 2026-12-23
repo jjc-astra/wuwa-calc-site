@@ -4,9 +4,8 @@ import { DataLoader } from '../../utils/DataLoader';
 import type { DpsWindowKey } from '../../types/results';
 import { DEFAULT_BREAKDOWN_WINDOW, shownWindow } from '../../data/dpsWindows';
 import { charThemeVars } from '../../utils/Common';
+import { formatSeconds } from '../../utils/Frames';
 import { DpsWindowSelect } from './DpsWindowSelect';
-
-const formatSeconds = (v: number | undefined) => (v ? `${v.toFixed(2)}s` : '—');
 
 // Window length and each unit's on-field time.
 export const RotationTimePanel: React.FC = () => {
