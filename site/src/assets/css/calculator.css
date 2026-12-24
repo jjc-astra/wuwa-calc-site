@@ -521,10 +521,11 @@
 /* Consecutive selected rows share one edge line. */
 [data-index]:has(> .rotation-row.selected) + [data-index] > .rotation-row.selected { border-top-color: transparent; }
 
-.rotation-row.drag-over-top {
+.rotation-row.drop-line-top,
+.rotation-row.drop-line-inner-top > .row-grid-layer {
     box-shadow: inset 0 2px 0 var(--accent);
 }
-.rotation-row.drag-over-bottom {
+.rotation-row.drop-line-inner-bottom > .row-grid-layer {
     box-shadow: inset 0 -2px 0 var(--accent);
 }
 

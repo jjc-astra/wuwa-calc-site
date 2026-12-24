@@ -44,7 +44,7 @@ interface RotationRowProps {
   onDragOver: (e: React.DragEvent, index: number) => void;
   onDragLeave: (e: React.DragEvent) => void;
   onDrop: (e: React.DragEvent, index: number) => void;
-  dragOverPosition: 'top' | 'bottom' | null;
+  dropLine: DropLine | null;
   isLastRow?: boolean;
   isLoopStart?: boolean;
   isLoopStartOverride?: boolean;
@@ -71,6 +71,9 @@ interface RotationRowProps {
   onRemoveRepeatBlock?: (groupId: string) => void;
   onRepeatFinalTimingChange?: (groupId: string, val: string | undefined) => void;
 }
+
+/** Where a row shows the drop line: above its tags, or against its fields (inside its repeat block). */
+export type DropLine = 'top' | 'inner-top' | 'inner-bottom';
 
 /** A dragged loop or Hold Repeat marker. */
 export interface DraggedMarker {
@@ -111,7 +114,7 @@ export const RotationRow = React.memo<RotationRowProps>(({
   onDragOver,
   onDragLeave,
   onDrop,
-  dragOverPosition,
+  dropLine,
   isLastRow,
   isLoopStart,
   isLoopStartOverride,
@@ -387,14 +390,10 @@ export const RotationRow = React.memo<RotationRowProps>(({
     ...(loopWarnings || []).map(text => ({ text, isError: false }))
   ];
 
-  let dragClass = '';
-  if (dragOverPosition === 'top') dragClass = 'drag-over-top';
-  if (dragOverPosition === 'bottom') dragClass = 'drag-over-bottom';
-
   return (
     <div
       ref={rowRef}
-      className={`rotation-row ${isSelected ? 'selected' : ''} ${dragClass}`}
+      className={`rotation-row ${isSelected ? 'selected' : ''} ${dropLine ? `drop-line-${dropLine}` : ''}`}
       style={charThemeVars(dbChar) as React.CSSProperties}
       onMouseEnter={() => { if (row.unit && row.id) hoverLinked([row.id], 'table'); }}
       onMouseLeave={() => hoverLinked([], 'table')}

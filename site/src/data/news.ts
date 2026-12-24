@@ -19,6 +19,10 @@ export const MAX_NEWS = 8;
 
 export const NEWS: NewsItem[] = [
   {
+    date: '2026-12-24', kind: 'improved', title: 'Smoother repeat blocks', view: 'calculator',
+    text: 'Moving, pasting or adding rows now keeps repeat blocks intact, and rows can be dropped straight into the start or end of one.'
+  },
+  {
     date: '2026-12-23', kind: 'improved', title: 'Redesigned character guides', view: 'guide',
     text: 'Guides now go step by step: pick a team, see what to invest in, then follow the new move list for the opener and loop.'
   },

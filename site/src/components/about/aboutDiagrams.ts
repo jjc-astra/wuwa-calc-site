@@ -160,9 +160,9 @@ export const DIAGRAMS = {
       direction TB
       A1["setRowUnit: EditFields (unit, action cleared)<br/>+ AddRow when it was the blank last row"]:::store
       A2["updateRowField(action): EditValue; if the next<br/>row is blank and this isn't an Outro, the unit<br/>carries down (+ AddRow)"]:::store
-      A3["deleteRows: EditFields moving a deleted<br/>repeat marker onto the surviving rows,<br/>then DeleteRows"]:::store
+      A3["any row add, delete or move ends with<br/>settleRepeatTags: EditFields keeping each<br/>repeat block on its first and last rows"]:::store
       A4["pasteRows: EditValue over selected rows,<br/>AddRow the extra, DeleteRows the leftover;<br/>fresh repeat group ids"]:::store
-      A5["moveRows: MoveRows · insert: AddRow"]:::store
+      A5["moveRows: MoveRows · deleteRows: DeleteRows<br/>insert: AddRow; at a block's edge both can<br/>land inside it (joinGroupId)"]:::store
       A6["Full Energy / Concerto: set + recalculate<br/>(not undoable)"]:::store
       A1 ~~~ A2 ~~~ A3 ~~~ A4 ~~~ A5 ~~~ A6
     end
@@ -186,7 +186,7 @@ export const DIAGRAMS = {
     subgraph Rep["repeat blocks"]
       direction TB
       R1["Mark Repeat on a selection,<br/>or drag a block's marker"]:::ui --> R2{"both ends have units,<br/>start ≤ end, and the block doesn't<br/>straddle the loop start / end?"}
-      R2 -- yes --> R3["SetRepeatBlockStart + End:<br/>new groupId, repeatCount 2"]:::store
+      R2 -- yes --> R3["new: groupId, repeatCount 2, replacing any<br/>block it overlaps; drag: SetRepeatBlockStart /<br/>End, stopping at the next block"]:::store
       R2 -- no --> R4["ignored"]:::alert
       R3 --> R5["setRepeatCount (≥ 1),<br/>setRepeatFinalTiming"]:::store
     end
@@ -216,6 +216,7 @@ export const DIAGRAMS = {
       Q1{"reply"}
       Q1 -->|"error"| Q2["logged;<br/>isCalculating off"]:::alert
       Q1 -->|"a newer request of<br/>this type was sent since"| Q3["dropped"]:::alert
+      Q1 -->|"rows edited since"| Q5["rows kept; Calculate's results<br/>stored, marked stale"]:::store
       Q1 -->|"latest"| Q4["collapseRepeatResults: a row per authored<br/>row (first rep's start, last rep's state;<br/>damage + deltas summed)"]:::logic
       Q4 --> W1{"type"}
       W1 -->|"recalculate"| W2["rows (earlier damage kept<br/>by row id), loop start + issues;<br/>isStale if markStale"]:::store

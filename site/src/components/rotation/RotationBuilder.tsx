@@ -2,7 +2,7 @@ import React, { useRef, useState, useEffect, useMemo, useDeferredValue } from 'r
 import { useRotationStore } from '../../store/useRotationStore';
 import { useRosterStore } from '../../store/useRosterStore';
 import { RotationToolbar } from './RotationToolbar';
-import { RotationRow, type DraggedMarker } from './RotationRow';
+import { RotationRow, type DraggedMarker, type DropLine } from './RotationRow';
 import { CollapsibleSection } from '../common/CollapsibleSection';
 import { CommonUtils, getCharacterThemeColor, tip } from '../../utils/Common';
 import { DataLoader } from '../../utils/DataLoader';
@@ -11,6 +11,7 @@ import { ExportRotationDialog } from '../common/ExportRotationDialog';
 import type { CalcInput } from '../../types/results';
 import { toSavedRow } from '../../store/useRotationStore';
 import { firstLoopStartOf, loopEndIndexOf, loopSplitRowIndices } from '../../logic/rotationRows';
+import { joinableBlock } from '../../logic/RepeatBlocks';
 import { useLatestCallback } from '../../hooks/useLatestCallback';
 import { subscribeLinkedScroll } from '../../store/useLinkedRowStore';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -20,6 +21,15 @@ import { SortIcon } from '../common/icons';
 interface RotationBuilderProps {
   isOpen: boolean;
   onToggle: () => void;
+}
+
+// Where a drag would land: above row `gap`, with the line drawn on row `lineIndex`.
+interface DropSpot {
+  gap: number;
+  // The repeat block to join, when the spot is just inside its edge.
+  joinGroupId?: string;
+  lineIndex: number;
+  line: DropLine;
 }
 
 interface ScrollbarSegment {
@@ -202,7 +212,7 @@ export const RotationBuilder: React.FC<RotationBuilderProps> = ({ isOpen, onTogg
   const [activeSubPanel, setActiveSubPanel] = useState<{ rowIndex: number; trigger: string } | null>(null);
 
   const [draggedIndices, setDraggedIndices] = useState<number[]>([]);
-  const [dragOverInfo, setDragOverInfo] = useState<{ index: number; position: 'top' | 'bottom' } | null>(null);
+  const [dropSpot, setDropSpot] = useState<DropSpot | null>(null);
 
   // Marker drag, separate from row reordering.
   const [draggedMarker, setDraggedMarker] = useState<DraggedMarker | null>(null);
@@ -291,11 +301,17 @@ export const RotationBuilder: React.FC<RotationBuilderProps> = ({ isOpen, onTogg
     e.dataTransfer.effectAllowed = 'move';
   };
 
-  // Start tags render above their row, end tags below.
-  const markerDropTarget = (targetIndex: number, role: 'start' | 'end'): number => {
-    const position = dragOverInfo?.position;
-    if (role === 'start') return position === 'bottom' ? targetIndex + 1 : targetIndex;
-    return position === 'top' ? targetIndex - 1 : targetIndex;
+  // Each gap has one spot, except at a repeat block's edge: over the row is inside, over its tag outside.
+  const dropSpotAt = (e: React.DragEvent, index: number): DropSpot => {
+    // The row's fields, without its tags.
+    const fields = (e.currentTarget.querySelector('.row-grid-layer') ?? e.currentTarget).getBoundingClientRect();
+    const isBelow = e.clientY > fields.top + fields.height / 2;
+    const overFields = e.clientY >= fields.top && e.clientY <= fields.bottom;
+    // Nothing goes after the blank last row.
+    const gap = Math.min(isBelow ? index + 1 : index, rows.length - 1);
+    const joinGroupId = !draggedMarker && overFields ? joinableBlock(rows, index, isBelow ? 'below' : 'above', loopStartIndex) : undefined;
+    if (joinGroupId) return { gap, joinGroupId, lineIndex: index, line: isBelow ? 'inner-bottom' : 'inner-top' };
+    return { gap, lineIndex: gap, line: 'top' };
   };
 
   const handleDragOver = (e: React.DragEvent, targetIndex: number) => {
@@ -304,16 +320,11 @@ export const RotationBuilder: React.FC<RotationBuilderProps> = ({ isOpen, onTogg
 
     if (!draggedMarker && draggedIndices.includes(targetIndex)) return;
 
-    // Measure the content area, excluding marker bands.
-    const target = e.currentTarget as HTMLElement;
-    const content = target.querySelector('.row-grid-layer') as HTMLElement | null;
-    const rect = (content ?? target).getBoundingClientRect();
-    const isBelow = e.clientY > rect.top + rect.height / 2;
-    setDragOverInfo({ index: targetIndex, position: isBelow ? 'bottom' : 'top' });
+    setDropSpot(dropSpotAt(e, targetIndex));
   };
 
   const handleDragLeave = () => {
-    setDragOverInfo(null);
+    setDropSpot(null);
   };
 
   const handleDrop = (e: React.DragEvent, targetIndex: number) => {
@@ -321,26 +332,22 @@ export const RotationBuilder: React.FC<RotationBuilderProps> = ({ isOpen, onTogg
 
     if (draggedMarker) {
       const { role, groupId } = draggedMarker;
-      const adjustedTarget = markerDropTarget(targetIndex, role);
-      if (rows[adjustedTarget]?.unit) {
-        if (groupId) (role === 'start' ? setRepeatBlockStartIndex : setRepeatBlockEndIndex)(groupId, adjustedTarget);
-        else (role === 'start' ? setLoopStartOverride : setLoopEndOverride)(adjustedTarget);
+      const { gap } = dropSpotAt(e, targetIndex);
+      // Start tags sit above their row, end tags below.
+      const markerIndex = role === 'start' ? gap : gap - 1;
+      if (rows[markerIndex]?.unit) {
+        if (groupId) (role === 'start' ? setRepeatBlockStartIndex : setRepeatBlockEndIndex)(groupId, markerIndex);
+        else (role === 'start' ? setLoopStartOverride : setLoopEndOverride)(markerIndex);
       }
       handleMarkerDragEnd();
       return;
     }
 
-    if (draggedIndices.length === 0 || draggedIndices.includes(targetIndex)) {
-      setDragOverInfo(null);
-      setDraggedIndices([]);
-      return;
+    if (draggedIndices.length > 0 && !draggedIndices.includes(targetIndex)) {
+      const { gap, joinGroupId } = dropSpotAt(e, targetIndex);
+      moveRows(draggedIndices, gap, joinGroupId);
     }
-
-    let adjustedTarget = targetIndex;
-    if (dragOverInfo?.position === 'bottom') adjustedTarget++;
-
-    moveRows(draggedIndices, adjustedTarget);
-    setDragOverInfo(null);
+    setDropSpot(null);
     setDraggedIndices([]);
   };
 
@@ -352,7 +359,7 @@ export const RotationBuilder: React.FC<RotationBuilderProps> = ({ isOpen, onTogg
 
   const handleMarkerDragEnd = () => {
     setDraggedMarker(null);
-    setDragOverInfo(null);
+    setDropSpot(null);
   };
 
   // Stable handlers for memoized rows.
@@ -555,7 +562,7 @@ export const RotationBuilder: React.FC<RotationBuilderProps> = ({ isOpen, onTogg
                       onDragOver={rowHandlers.onDragOver}
                       onDragLeave={rowHandlers.onDragLeave}
                       onDrop={rowHandlers.onDrop}
-                      dragOverPosition={dragOverInfo?.index === i ? dragOverInfo.position : null}
+                      dropLine={dropSpot?.lineIndex === i ? dropSpot.line : null}
                       isLastRow={i === rows.length - 1}
                       isLoopStart={i === loopStartIndex && hasContent}
                       isLoopStartOverride={loopStartIsOverride && i === loopStartIndex}

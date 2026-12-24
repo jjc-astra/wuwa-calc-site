@@ -7,7 +7,8 @@ import { buildBuilderPayload } from '../workers/builderOverridePayload';
 import type { RotationResults } from '../types/results';
 import { useRosterStore } from './useRosterStore';
 import { checkTeamFreshness } from '../utils/dataFreshness';
-import { expandRepeatBlocks, collapseRepeatResults, findBlocks, isValidBlock } from '../logic/RepeatBlocks';
+import { expandRepeatBlocks, collapseRepeatResults, findBlocks, isValidBlock, repeatBlocksOf, cleanRepeatTags, settleRepeatTags, joinableBlock, blockAround } from '../logic/RepeatBlocks';
+import type { RowChange } from '../logic/RepeatBlocks';
 import { useRotationHistoryStore } from './useRotationHistoryStore';
 import { DataLoader } from '../utils/DataLoader';
 import { teamCharacters } from '../utils/TeamUtils';
@@ -27,8 +28,8 @@ import {
 } from '../systems/HistoryManager';
 import type { Command, SerializedCommand, EndingRotationFlags } from '../systems/HistoryManager';
 import {
-  REPEAT_FIELDS, DEFAULT_REPEAT_COUNT, makeRow, makeBlankRow, pickFields, createGroupIdRemapper,
-  withRemappedGroupIds, toClipboardRow, toSavedRow, toPersistedRow, loopEndIndexOf,
+  DEFAULT_REPEAT_COUNT, makeRow, makeBlankRow, pickFields, createGroupIdRemapper,
+  withRemappedGroupIds, withoutRepeatFields, toClipboardRow, toSavedRow, toPersistedRow, loopEndIndexOf,
   loopTiming, endingPlacement, loopCycleBounds, firstLoopStartOf, loopSplitRowIndices, isMainDpsOutro
 } from '../logic/rotationRows';
 import type { RotationRow, RotationRowFields } from '../logic/rotationRows';
@@ -58,59 +59,10 @@ function loopMarkerCrossesAnyRepeatBlock(rows: RotationRow[], loopIndex: number,
   return false;
 }
 
-// Moves repeat block markers onto surviving rows after a delete.
-function computeRepeatBlockRebalanceOnDelete(
-  rows: RotationRow[],
-  indicesToDelete: number[]
-): { index: number; oldValues: Record<string, any>; newValues: Record<string, any> }[] {
-  const deletedSet = new Set(indicesToDelete);
-  const edits: { index: number; oldValues: Record<string, any>; newValues: Record<string, any> }[] = [];
-
-  findBlocks(rows).forEach((block, groupId) => {
-    if (!isValidBlock(block)) return;
-    const startDeleted = deletedSet.has(block.startIdx);
-    const endDeleted = deletedSet.has(block.endIdx);
-    if (!startDeleted && !endDeleted) return;
-
-    const surviving: number[] = [];
-    for (let i = block.startIdx; i <= block.endIdx; i++) {
-      if (!deletedSet.has(i)) surviving.push(i);
-    }
-    if (surviving.length === 0) return;
-
-    const newStart = surviving[0];
-    const newEnd = surviving[surviving.length - 1];
-
-    if (newStart === newEnd && startDeleted && endDeleted) {
-      // Single surviving row is both start and end.
-      edits.push({
-        index: newStart,
-        oldValues: pickFields(rows[newStart], REPEAT_FIELDS),
-        newValues: {
-          repeatBlockStart: groupId, repeatCount: rows[block.startIdx].repeatCount,
-          repeatBlockEnd: groupId, repeatFinalTiming: rows[block.endIdx].repeatFinalTiming
-        }
-      });
-      return;
-    }
-
-    if (startDeleted) {
-      edits.push({
-        index: newStart,
-        oldValues: pickFields(rows[newStart], ['repeatBlockStart', 'repeatCount']),
-        newValues: { repeatBlockStart: groupId, repeatCount: rows[block.startIdx].repeatCount }
-      });
-    }
-    if (endDeleted) {
-      edits.push({
-        index: newEnd,
-        oldValues: pickFields(rows[newEnd], ['repeatBlockEnd', 'repeatFinalTiming']),
-        newValues: { repeatBlockEnd: groupId, repeatFinalTiming: rows[block.endIdx].repeatFinalTiming }
-      });
-    }
-  });
-
-  return edits;
+// Copies of `rows` to place: new row ids, new repeat blocks, no half-copied ones.
+function copyRows(rows: RotationRowFields[]): RotationRow[] {
+  const remapGroupId = createGroupIdRemapper();
+  return cleanRepeatTags(rows).map(row => makeRow(withRemappedGroupIds(row, remapGroupId)));
 }
 
 interface RotationState {
@@ -158,7 +110,8 @@ interface RotationState {
 
   addRow: (unit?: string, action?: string, index?: number) => void;
   deleteRows: (indices: number[]) => void;
-  moveRows: (indicesToMove: number[], targetIndex: number) => void;
+  // joinGroupId: the repeat block to join when the rows land at its edge.
+  moveRows: (indicesToMove: number[], targetIndex: number, joinGroupId?: string) => void;
   pasteRows: () => void;
   copySelectedRows: () => boolean;
   insertRowAboveSelection: () => boolean;
@@ -175,7 +128,7 @@ interface RotationState {
   setLoopSplit: (index: number, value: boolean | undefined) => void;
   // On: the loop start becomes a one-time first loop and the next sub-loop the loop. Off: the reverse.
   setFirstLoop: (on: boolean) => void;
-  // Wraps rows [startIndex, endIndex] in a new Hold Repeat block.
+  // Wraps rows [startIndex, endIndex] in a new Hold Repeat block, replacing any it overlaps.
   addRepeatBlock: (startIndex: number, endIndex: number) => void;
   removeRepeatBlock: (groupId: string) => void;
   setRepeatCount: (groupId: string, count: number) => void;
@@ -200,6 +153,9 @@ interface RotationState {
 type RotationSettingsInput = { startEnergy?: boolean; startConcerto?: boolean } & Partial<EndingRotationFlags>;
 
 const historyManager = new HistoryManager();
+
+// Bumped by each row edit, so a calculation can tell its rows are outdated.
+let rowsRevision = 0;
 
 // Ending Rotation prefill: the sub-loop crossing 2 minutes, after the one before it with Extend Last Loop.
 function endingPrefillRows(contentRows: RotationRow[], loopStart: number, extend: boolean): RotationRow[] {
@@ -268,7 +224,10 @@ export const useRotationStore = create<RotationState>()(
       });
 
       const getRawRows = () => get().rows;
-      const setRawRows = (rows: RotationRow[]) => set({ rows });
+      const setRawRows = (rows: RotationRow[]) => {
+        rowsRevision++;
+        set({ rows });
+      };
 
       // Coalesces same-tick recalculate() calls.
       let recalcScheduled = false;
@@ -306,6 +265,26 @@ export const useRotationStore = create<RotationState>()(
         historyManager.execute(commands.length === 1 ? commands[0] : new CompositeCommand(commands));
       };
 
+      // runCommands for edits that add, remove or move rows: repeat blocks keep their rows.
+      const runRowEdit = (commands: Command[], change: RowChange = {}) => {
+        const before = get().rows;
+        historyManager.execute(new CompositeCommand(commands, () =>
+          settleRepeatTags(before, get().rows, change).map(e => cmd.editFields(e.index, e.oldValues, e.newValues))));
+      };
+
+      // Inserts rows at `index` with any repeat blocks they hold.
+      const insertCopies = (copies: RotationRow[], index: number) => ({
+        commands: copies.map((row, i) => cmd.add(withoutRepeatFields(row), index + i)),
+        added: repeatBlocksOf(copies)
+      });
+
+      // Inserts a row beside row `at`, in its repeat block if any.
+      const insertBeside = (at: number, side: 'above' | 'below') => {
+        const { rows, loopStartIndex } = get();
+        const row = makeRow({ unit: rows[at]?.unit || '', action: '', timing: 'Auto' });
+        runRowEdit([cmd.add(row, side === 'below' ? at + 1 : at)], { placedIds: [row.id], joinGroupId: joinableBlock(rows, at, side, loopStartIndex) });
+      };
+
       const clearSelectionAndRecalc = () => {
         set({ selectedIndices: [] });
         triggerRecalc();
@@ -319,6 +298,7 @@ export const useRotationStore = create<RotationState>()(
         const team = useRosterStore.getState().team;
         const enemy = useRosterStore.getState().enemy;
         const { startEnergy, startConcerto, reactionTime, rows, endingRotationEnabled, endRotationStartsEarlier } = get();
+        const revision = rowsRevision;
         const options = { startEnergy, startConcerto, reactionTime };
 
         // Evict stale mechanics and refresh manifests.
@@ -346,7 +326,21 @@ export const useRotationStore = create<RotationState>()(
         evaluatedRows.forEach((row: any, i: number) => {
           if (!row.id) row.id = rows[i]?.id || crypto.randomUUID();
         });
-        return { data, evaluatedRows, collapseMap, rows, team, options, endingRotationEnabled, endRotationStartsEarlier, builderOverrides };
+        return {
+          data, evaluatedRows, collapseMap, rows, team, options, endingRotationEnabled, endRotationStartsEarlier, builderOverrides,
+          rowsEdited: revision !== rowsRevision
+        };
+      };
+
+      // Where a block's dragged tag lands: it stops at the next block.
+      const clampRepeatTag = (groupId: string, index: number, role: 'start' | 'end'): number => {
+        const blocks = findBlocks(get().rows);
+        const own = blocks.get(groupId);
+        const others = [...blocks.values()].filter(block => block !== own && isValidBlock(block));
+        if (!own) return index;
+        return role === 'start'
+          ? Math.max(index, ...others.filter(b => b.endIdx < own.startIdx).map(b => b.endIdx + 1))
+          : Math.min(index, ...others.filter(b => b.startIdx > own.endIdx).map(b => b.startIdx - 1));
       };
 
       const repeatBlockCrossesCurrentLoop = (startIndex: number, endIndex: number): boolean =>
@@ -409,7 +403,8 @@ export const useRotationStore = create<RotationState>()(
         setSelectedIndices: (indices: number[]) => set({ selectedIndices: indices }),
 
         addRow: (unit: string = '', action: string = '', index?: number) => {
-          historyManager.execute(cmd.add(makeRow({ unit, action, timing: 'Auto' }), index));
+          const row = makeRow({ unit, action, timing: 'Auto' });
+          runRowEdit([cmd.add(row, index)], { placedIds: [row.id] });
         },
 
         copySelectedRows: () => {
@@ -418,44 +413,44 @@ export const useRotationStore = create<RotationState>()(
           const validIndices = selectedIndices.filter(i => i !== lastIndex);
           const selectedRows = rows.filter((_, i) => validIndices.includes(i));
           if (selectedRows.length === 0) return false;
-          set({ clipboard: selectedRows.map(toClipboardRow), selectedIndices: [] });
+          set({ clipboard: cleanRepeatTags(selectedRows.map(toClipboardRow)), selectedIndices: [] });
           return true;
         },
 
         insertRowAboveSelection: () => {
-          const { rows, selectedIndices } = get();
+          const { selectedIndices } = get();
           if (selectedIndices.length === 0) return false;
-          const firstIndex = selectedIndices[0];
-          get().addRow(rows[firstIndex]?.unit || '', '', firstIndex);
+          insertBeside(selectedIndices[0], 'above');
           set({ selectedIndices: selectedIndices.map(i => i + 1) });
           return true;
         },
 
         insertRowBelowSelection: () => {
-          const { rows, selectedIndices } = get();
+          const { selectedIndices } = get();
           if (selectedIndices.length === 0) return false;
-          const selLastIndex = selectedIndices[selectedIndices.length - 1];
-          get().addRow(rows[selLastIndex]?.unit || '', '', selLastIndex + 1);
+          insertBeside(selectedIndices[selectedIndices.length - 1], 'below');
           return true;
         },
 
         deleteRows: (indices: number[]) => {
-          const rows = get().rows;
-          const commands: Command[] = computeRepeatBlockRebalanceOnDelete(rows, indices).map(e => cmd.editFields(e.index, e.oldValues, e.newValues));
-          commands.push(cmd.remove(DeleteRowsCommand.computeDeletedData(rows, indices), clearSelectionAndRecalc));
-          runCommands(commands);
+          runRowEdit([cmd.remove(DeleteRowsCommand.computeDeletedData(get().rows, indices), clearSelectionAndRecalc)]);
         },
 
-        moveRows: (indicesToMove: number[], targetIndex: number) => {
+        moveRows: (indicesToMove: number[], targetIndex: number, joinGroupId?: string) => {
+          const rows = get().rows;
           // Authored fields only; keeps the persisted undo stack small.
-          const previousRowsSnapshot = get().rows.map(r => ({ id: r.id, ...toPersistedRow(r) }));
-          historyManager.execute(new MoveRowsCommand(getRawRows, setRawRows, indicesToMove, targetIndex, previousRowsSnapshot, (newIndices?: number[]) => {
+          const previousRowsSnapshot = rows.map(r => ({ id: r.id, ...toPersistedRow(r) }));
+          const move = new MoveRowsCommand(getRawRows, setRawRows, indicesToMove, targetIndex, previousRowsSnapshot, (newIndices?: number[]) => {
             set({ selectedIndices: newIndices || [] });
             triggerRecalc();
-          }));
+          });
+          runRowEdit([move], {
+            placedIds: indicesToMove.flatMap(i => rows[i]?.id ?? []),
+            joinGroupId: joinGroupId ?? blockAround(rows, targetIndex)
+          });
         },
 
-        // Overwrites selected rows 1:1, inserts extras, deletes leftovers.
+        // Overwrites selected rows 1:1, inserts extras, deletes leftovers. Overwritten rows stay in their repeat block.
         // No selection: inserts before the trailing blank row.
         pasteRows: () => {
           const state = get();
@@ -467,9 +462,8 @@ export const useRotationStore = create<RotationState>()(
           const startIndex = hasSelection ? selectedIndices[0] : Math.max(0, rows.length - 1);
           const maxEdits = hasSelection ? Math.min(clipboard.length, selectedIndices.length) : 0;
 
-          // Pasted repeat blocks get fresh group ids.
-          const remapGroupId = createGroupIdRemapper();
-          const pasted = clipboard.map(row => withRemappedGroupIds(row, remapGroupId));
+          // An overwritten row keeps its id.
+          const pasted = copyRows(clipboard).map((row, i) => (i < maxEdits ? { ...row, id: rows[selectedIndices[i]].id } : row));
 
           const commands: Command[] = [];
 
@@ -477,26 +471,27 @@ export const useRotationStore = create<RotationState>()(
             const rowIdx = selectedIndices[i];
             const data = pasted[i];
             const existing = rows[rowIdx];
-            (['unit', 'action', 'timing', 'inputChoice', ...REPEAT_FIELDS] as const).forEach(field => {
+            (['unit', 'action', 'timing', 'inputChoice'] as const).forEach(field => {
               if (existing[field] !== data[field]) {
                 commands.push(cmd.editValue(rowIdx, field, existing[field], data[field]));
               }
             });
           }
 
-          if (clipboard.length > maxEdits) {
-            const insertBase = startIndex + maxEdits;
-            for (let i = maxEdits; i < clipboard.length; i++) {
-              commands.push(cmd.add(makeRow(pasted[i]), insertBase + (i - maxEdits)));
-            }
-          }
+          const extras = pasted.slice(maxEdits);
+          commands.push(...insertCopies(extras, startIndex + maxEdits).commands);
 
           if (hasSelection && selectedIndices.length > maxEdits) {
             const rowsToDelete = selectedIndices.slice(maxEdits);
             commands.push(cmd.remove(DeleteRowsCommand.computeDeletedData(rows, rowsToDelete), clearSelectionAndRecalc));
           }
 
-          runCommands(commands);
+          if (commands.length === 0 && repeatBlocksOf(pasted).length === 0) return;
+          runRowEdit(commands, {
+            placedIds: extras.map(row => row.id),
+            joinGroupId: hasSelection ? rows[selectedIndices[maxEdits - 1]].repeatBlockEnd : undefined,
+            added: repeatBlocksOf(pasted)
+          });
         },
 
         updateRowField: (index: number, field: string, value: any) => {
@@ -599,8 +594,8 @@ export const useRotationStore = create<RotationState>()(
           const rows = get().rows;
           if (!rows[startIndex]?.unit || !rows[endIndex]?.unit || endIndex < startIndex) return;
           if (repeatBlockCrossesCurrentLoop(startIndex, endIndex)) return;
-          const groupId = crypto.randomUUID();
-          runCommands([cmd.setRepeatStart(groupId, startIndex, null), cmd.setRepeatEnd(groupId, endIndex, null)]);
+          const rowIds = rows.slice(startIndex, endIndex + 1).map(row => row.id);
+          runRowEdit([], { added: [{ groupId: crypto.randomUUID(), rowIds, repeatCount: DEFAULT_REPEAT_COUNT }] });
         },
 
         removeRepeatBlock: (groupId: string) => {
@@ -608,8 +603,11 @@ export const useRotationStore = create<RotationState>()(
           const startIdx = SetRepeatBlockStartCommand.findIndexForGroup(rows, groupId);
           const endIdx = SetRepeatBlockEndCommand.findIndexForGroup(rows, groupId);
           const commands: Command[] = [];
-          if (startIdx !== null) commands.push(cmd.setRepeatStart(groupId, null, startIdx));
-          if (endIdx !== null) commands.push(cmd.setRepeatEnd(groupId, null, endIdx));
+          // Undo brings back the count and final timing too.
+          const clearFields = (index: number, fields: readonly string[]) =>
+            cmd.editFields(index, pickFields(rows[index], fields), pickFields(makeBlankRow(), fields));
+          if (startIdx !== null) commands.push(clearFields(startIdx, ['repeatBlockStart', 'repeatCount']));
+          if (endIdx !== null) commands.push(clearFields(endIdx, ['repeatBlockEnd', 'repeatFinalTiming']));
           runCommands(commands);
         },
 
@@ -630,8 +628,9 @@ export const useRotationStore = create<RotationState>()(
           historyManager.execute(cmd.editValue(idx, 'repeatFinalTiming', rows[idx].repeatFinalTiming, timing));
         },
 
-        setRepeatBlockStartIndex: (groupId: string, index: number) => {
+        setRepeatBlockStartIndex: (groupId: string, targetIndex: number) => {
           const rows = get().rows;
+          const index = clampRepeatTag(groupId, targetIndex, 'start');
           if (!rows[index]?.unit) return;
           const prevIndex = SetRepeatBlockStartCommand.findIndexForGroup(rows, groupId);
           if (prevIndex === index) return;
@@ -643,8 +642,9 @@ export const useRotationStore = create<RotationState>()(
           historyManager.execute(cmd.setRepeatStart(groupId, index, prevIndex));
         },
 
-        setRepeatBlockEndIndex: (groupId: string, index: number) => {
+        setRepeatBlockEndIndex: (groupId: string, targetIndex: number) => {
           const rows = get().rows;
+          const index = clampRepeatTag(groupId, targetIndex, 'end');
           if (!rows[index]?.unit) return;
           const prevIndex = SetRepeatBlockEndCommand.findIndexForGroup(rows, groupId);
           if (prevIndex === index) return;
@@ -681,7 +681,7 @@ export const useRotationStore = create<RotationState>()(
           const commands: Command[] = [];
           if (toDelete.length > 0) commands.push(cmd.remove(DeleteRowsCommand.computeDeletedData(rows, toDelete)));
           commands.push(cmd.setLoopEnd(null, endIdx), flagCommand);
-          runCommands(commands);
+          runRowEdit(commands);
         },
 
         setEndingRotationEnabled: (val: boolean) => {
@@ -702,13 +702,9 @@ export const useRotationStore = create<RotationState>()(
             return;
           }
 
-          const commands: Command[] = [cmd.setLoopEnd(lastContentIdx, null)];
           const prefill = endingPrefillRows(rows.slice(0, lastContentIdx + 1), get().loopStartIndex, get().endRotationStartsEarlier);
-          const remapGroupId = createGroupIdRemapper();
-          prefill.forEach((r, i) => {
-            commands.push(cmd.add(makeRow(withRemappedGroupIds(toClipboardRow(r), remapGroupId)), lastContentIdx + 1 + i));
-          });
-          runCommands(commands);
+          const { commands, added } = insertCopies(copyRows(prefill.map(toClipboardRow)), lastContentIdx + 1);
+          runRowEdit([cmd.setLoopEnd(lastContentIdx, null), ...commands], { added });
           set({ endingRotationEnabled: true });
         },
 
@@ -738,18 +734,16 @@ export const useRotationStore = create<RotationState>()(
 
           const commands: Command[] = [];
           if (endingIndices.length > 0) commands.push(cmd.remove(DeleteRowsCommand.computeDeletedData(rows, endingIndices)));
-          const remapGroupId = createGroupIdRemapper();
-          endingPrefillRows(loopRows, loopStartIndex, val).forEach((r, i) => {
-            commands.push(cmd.add(makeRow(withRemappedGroupIds(toClipboardRow(r), remapGroupId)), endIdx + 1 + i));
-          });
-          commands.push(flagCommand);
-          runCommands(commands);
+          const prefill = insertCopies(copyRows(endingPrefillRows(loopRows, loopStartIndex, val).map(toClipboardRow)), endIdx + 1);
+          commands.push(...prefill.commands, flagCommand);
+          runRowEdit(commands, { added: prefill.added });
         },
 
         // Timings and gauges only; no damage.
         recalculate: async (markStale: boolean = true, includeDamage: boolean = false) => {
           const run = await runWorkerCalc('recalculate', collapseMap => ({ includeDamage: includeDamage || get().timelineActive, collapseMap }));
-          if (!run) return;
+          // Edited meanwhile: the edit's own recalculate follows.
+          if (!run || run.rowsEdited) return;
           const { data, evaluatedRows, collapseMap } = run;
 
           // Keep existing damageInstances by row id.
@@ -785,13 +779,12 @@ export const useRotationStore = create<RotationState>()(
             };
           });
           if (!run) return;
-          const { data, evaluatedRows, rows, team, options, endingRotationEnabled, endRotationStartsEarlier, builderOverrides } = run;
+          const { data, evaluatedRows, rows, team, options, endingRotationEnabled, endRotationStartsEarlier, builderOverrides, rowsEdited } = run;
 
           set({
-            rows: evaluatedRows,
-            timelineRows: data.evaluatedRows,
-            timelineLoopStartIndex: data.loopStartIndex,
-            isStale: false,
+            // Rows edited meanwhile stay, with these results out of date.
+            ...(!rowsEdited && { rows: evaluatedRows, timelineRows: data.evaluatedRows, timelineLoopStartIndex: data.loopStartIndex }),
+            isStale: rowsEdited,
             results: data.results,
             resultsUnits: teamCharacters(team),
             isCalculating: false,
@@ -817,7 +810,8 @@ export const useRotationStore = create<RotationState>()(
 
         importRotation: (rows: RotationRowFields[], settings?: RotationSettingsInput) => {
           historyManager.clear();
-          const idedRows: RotationRow[] = rows.map(r => ({ ...r, id: crypto.randomUUID() }));
+          rowsRevision++;
+          const idedRows: RotationRow[] = cleanRepeatTags(rows).map(r => ({ ...r, id: crypto.randomUUID() }));
           const trailingEmpty = makeBlankRow();
           const withTrailingRow = idedRows.length > 0 && idedRows[idedRows.length - 1].unit
             ? [...idedRows, trailingEmpty]
@@ -860,14 +854,21 @@ export const useRotationStore = create<RotationState>()(
       // Assign row ids (persisted rows have none).
       merge: (persisted, current) => {
         const merged = { ...current, ...(persisted as Partial<RotationState>) };
-        return { ...merged, rows: merged.rows.map(r => (r.id ? r : { ...r, id: crypto.randomUUID() })) };
+        return {
+          ...merged,
+          rows: cleanRepeatTags(merged.rows).map(r => (r.id ? r : { ...r, id: crypto.randomUUID() })),
+          clipboard: cleanRepeatTags(merged.clipboard)
+        };
       },
       // Restores undo/redo stacks without re-running commands.
       onRehydrateStorage: () => state => {
         if (!state) return;
         const ctx: RevivalContext = {
           getRows: () => useRotationStore.getState().rows,
-          setRows: rows => useRotationStore.setState({ rows }),
+          setRows: rows => {
+            rowsRevision++;
+            useRotationStore.setState({ rows });
+          },
           setFlags: vals => useRotationStore.setState(vals),
           onComplete: () => useRotationStore.getState().recalculate()
         };

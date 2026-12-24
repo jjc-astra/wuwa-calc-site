@@ -600,13 +600,21 @@ export class SetEndingRotationFlagsCommand implements Command {
 
 export class CompositeCommand implements Command {
   private commands: Command[];
+  private followUps?: () => Command[];
 
-  constructor(commands: Command[]) {
+  // followUps: more commands for the step, built from the rows the others leave.
+  constructor(commands: Command[], followUps?: () => Command[]) {
     this.commands = commands;
+    this.followUps = followUps;
   }
 
   execute() {
     this.commands.forEach(cmd => cmd.execute());
+    if (!this.followUps) return;
+    const added = this.followUps();
+    this.followUps = undefined;
+    added.forEach(cmd => cmd.execute());
+    this.commands = [...this.commands, ...added];
   }
 
   undo() {
