@@ -128,6 +128,7 @@ export const DSL_POINTERS: Record<string, DSLPointerDef> = {
       { propName: 'PrevAction', type: 'string', fullOverride: 'ctx.self.prevAction', tooltip: 'Returns the name of the last action Self performed.' },
       { propName: 'Follows()', type: 'method', isMethod: true, jsName: 'follows', tooltip: "Method — returns true if Self's last action was one of these moves or a variant of one, e.g. @Self.Follows(@Chisa(Rending Lunge), @Chisa(Serrated Loop))." },
       { propName: 'NextAction', type: 'string', fullOverride: 'ctx.self.nextAction', tooltip: "Returns the name of the next action Self performs after this row, even if other characters act in between. Empty if Self doesn't act again." },
+      { propName: 'IsMidair', type: 'boolean', fullOverride: 'ctx.self.isMidair', tooltip: 'Returns true if Self is in the air as the current move starts; false on the ground.' },
       { propName: 'Name', type: 'string', fullOverride: 'ctx.self.name', tooltip: "Returns Self's character name." },
       { propName: 'BuffStacks()', type: 'method', isMethod: true, jsName: 'getBuffStacks', tooltip: 'Method — returns the current stack count of a buff, e.g. @Self.BuffStacks(BuffName).' },
       { propName: 'BuffMaxStacks()', type: 'method', isMethod: true, jsName: 'getBuffMaxStacks', tooltip: 'Method — returns the configured max stack count of a buff, e.g. @Self.BuffMaxStacks(BuffName).' },
@@ -208,7 +209,8 @@ export const DSL_POINTERS: Record<string, DSLPointerDef> = {
     tooltip: 'The hit a Hit Condition, OnHit or AfterHit rule is checking.',
     properties: [
       { propName: 'OnField', type: 'boolean', targetKey: '.onField', tooltip: "Returns true if the hit's caster is on field as it lands." },
-      { propName: 'InFreeze', type: 'boolean', targetKey: '.inFreeze', tooltip: 'Returns true if the hit lands during a freeze (time stop).' }
+      { propName: 'InFreeze', type: 'boolean', targetKey: '.inFreeze', tooltip: 'Returns true if the hit lands during a freeze (time stop).' },
+      { propName: 'IsLatestCast', type: 'boolean', targetKey: '.latestCast', tooltip: "Returns true if the hit's move hasn't been cast again since. As a Hit Condition, a recast ends the earlier cast's remaining hits." }
     ]
   },
   Active: {

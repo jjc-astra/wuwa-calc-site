@@ -20,7 +20,7 @@ import { calculateEchoStatsForSlot } from '../store/useRosterStore';
 import { CHARACTER_DEFAULTS, DEFAULT_SWAP_TIMING, ENEMY_DEFAULTS, GAME_DEFAULTS, MECHANICS_NOTATION, SIM_CONSTANTS } from '../data/db';
 import type { Effect, MechanicNode, HoldConfig, MoveOrigin, EnemyStats, InputBinding, RunOptions } from '../types';
 import { bindingKey, bindingsOf, continuesHold, isMashable, resolveRowBinding } from './inputBindings';
-import { sortedStanceChanges } from '../utils/Stance';
+import { returningStance, sortedStanceChanges } from '../utils/Stance';
 import { type Frames, toFrames, roundFrames, secondsToFrames, framesToSeconds, formatFramesAsSeconds, frozenFramesWithin, hitFrameOffsets } from '../utils/Frames';
 
 const hitsText = (n: number): string => `${n} hit${n === 1 ? '' : 's'}`;
@@ -35,6 +35,8 @@ export interface QueuedHit {
   origin: MoveOrigin;
   hitModifiers: Set<string>;
   executeAt: Frames;
+  // When its move was cast (or triggered).
+  castAt: Frames;
   isProc: boolean;
 }
 
@@ -142,7 +144,10 @@ const COMBO_CHECK = /^@Self\.(?:PrevAction\s*==[^|&]+|Follows\((?:[^()]|\((?:[^(
 
 // A false part of a cast rule as what's missing: "needs X", "blocked by X", "needs A or B first, not C".
 function missingPart(part: string, prev: string): string {
-  const options = /^ANY\(/i.test(part) ? DSLParser._splitArgs(part.slice(4, -1)) : [part];
+  const anyOf = /^ANY\(/i.test(part) ? DSLParser._splitArgs(part.slice(4, -1)) : [part];
+  // Tracker counts are internal: named only when nothing else would do.
+  const shown = anyOf.filter(option => !/@Self\.Tracker\(/i.test(option));
+  const options = shown.length > 0 ? shown : anyOf;
   const combos = options.map(option => /^@Move\.IsSwapIn$/i.test(option) ? ['a swap-in']
     : COMBO_CHECK.test(option) ? DSLParser.comboRefs(option).map(plainRule) : []);
   if (combos.every(names => names.length > 0)) {
@@ -154,6 +159,7 @@ function missingPart(part: string, prev: string): string {
   if (buff && !buff[1] && plainRule(buff[2]) === 'Tune Break Ready') return TUNE_PROMPT_MISSING;
   if (buff) return `${buff[1] ? 'blocked by' : 'needs'} ${plainRule(buff[2])}`;
   if (/^@Move\.IsNextInCombo$/i.test(part)) return 'not next in combo';
+  if (/^!?@Self\.IsMidair$/i.test(part)) return `needs to be ${part.startsWith('!') ? 'on the ground' : 'in mid-air'}`;
   return `needs ${options.map(plainRule).join(' or ')}`;
 }
 
@@ -358,7 +364,7 @@ export class TimelineEngineClass {
       currentData.cdWaitTime = wCD;
       // A returning unit can land during the wait.
       if (currentData._isReturning && finalWaitTime > 0) {
-        currentData.stance = this._returningStance(currentData, currentData.unit, accumulatedGameTime + finalWaitTime) || CHARACTER_DEFAULTS.defaultStance;
+        currentData.stance = returningStance(currentData, currentData.unit, accumulatedGameTime + finalWaitTime) || CHARACTER_DEFAULTS.defaultStance;
         currentData.entryStance = currentData.stance;
       }
       // An Animation Lock is waited out back on field: hits landing in it are on-field hits, and the
@@ -831,7 +837,7 @@ export class TimelineEngineClass {
       const myCombo = prevData.unitCombos?.[currentData.unit];
       const isDuringCombo = myCombo && currentTime <= myCombo.expiration;
       currentData._isReturning = !!isDuringCombo && !isIntro;
-      const swapInStance = isDuringCombo ? this._returningStance(currentData, currentData.unit, currentTime) : prevData.stance;
+      const swapInStance = isDuringCombo ? returningStance(currentData, currentData.unit, currentTime) : prevData.stance;
       currentData.stance = (!isIntro && swapInStance) || CHARACTER_DEFAULTS.defaultStance;
     } else {
       currentData.stance = prevData.stance || CHARACTER_DEFAULTS.defaultStance;
@@ -839,16 +845,6 @@ export class TimelineEngineClass {
     // Starting stance, for validation.
     currentData.entryStance = currentData.stance;
     this._logTimeline(currentData);
-  }
-
-  // A returning unit's stance: as it left, plus changes its off-field animation has reached by `now`.
-  _returningStance(state: any, unit: string, now: number): string | undefined {
-    let stance = state.unitStances[unit];
-    const track = state.unitOffFieldStances?.[unit];
-    for (const change of track?.changes || []) {
-      if (now - track.start >= change.frame) stance = change.stance;
-    }
-    return stance;
   }
 
   _primeCombatStart(firstRowData: any, team: any[]): void {
@@ -1487,13 +1483,16 @@ export class TimelineEngineClass {
       beforeHit?.(Math.max(0, nextHit.executeAt - this.currentGlobalRealTime));
       if (nextHit.hitIndex >= hitLimit(nextHit)) continue;
       // What @Hit reads in hit conditions and OnHit/AfterHit rules: whether the caster is on field (the previous
-      // row's unit until this row casts), and whether the hit lands in this window's freeze.
+      // row's unit until this row casts), whether the hit lands in this window's freeze, and whether its move
+      // has been cast again since (a newer cast still has hits queued).
       // A hit on the swap frame is still on field: a swap between frames can put it just past.
       const landsAfter = nextHit.executeAt - this.currentGlobalRealTime;
       const onFieldUnits = [this._preCastOnField ?? (currentData.onFieldUnit || currentData.unit), ...(Math.abs(landsAfter) < 1 ? [currentData.prevRow?.unit] : [])];
       const hitInfo = {
         onField: onFieldUnits.includes(nextHit.origin.caster),
-        inFreeze: landsAfter >= freezeStart && landsAfter < freezeStart + freezeFrames
+        inFreeze: landsAfter >= freezeStart && landsAfter < freezeStart + freezeFrames,
+        latestCast: !this.damageQueue.some(hit => hit.origin.ref === nextHit.origin.ref && hit.origin.caster === nextHit.origin.caster
+          && hit.castAt > nextHit.castAt && hit.castAt <= nextHit.executeAt)
       };
       // Failed hitCondition: the hit doesn't happen.
       if (!this._hitConditionPasses(nextHit, hitInfo, currentData, team)) continue;
@@ -1710,6 +1709,7 @@ export class TimelineEngineClass {
         origin,
         hitModifiers: hitModifiers,
         executeAt: roundFrames(hitTime),
+        castAt: roundFrames(baseTime),
         isProc: isProc
       });
     }
@@ -1768,7 +1768,7 @@ export class TimelineEngineClass {
     }
   }
 
-  _hitConditionPasses(hit: QueuedHit, hitInfo: { onField: boolean; inFreeze: boolean }, currentData: any, team: any[]): boolean {
+  _hitConditionPasses(hit: QueuedHit, hitInfo: { onField: boolean; inFreeze: boolean; latestCast: boolean }, currentData: any, team: any[]): boolean {
     const rule = hit.originMoveData.hitCondition;
     if (!rule || !rule.trim()) return true;
     let holder = this._hitConditions.get(hit.originMoveData);

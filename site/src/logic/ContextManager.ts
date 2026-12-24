@@ -1,5 +1,6 @@
 import { DataLoader } from '../utils/DataLoader';
 import { teamCharacters } from '../utils/TeamUtils';
+import { returningStance } from '../utils/Stance';
 import { CombatCalculator } from './CombatCalculator';
 import { CHARACTER_DEFAULTS, ENEMY_DEFAULTS, GAME_DEFAULTS } from '../data/db';
 import { forteAlias } from '../utils/ForteNames';
@@ -130,6 +131,12 @@ export const ContextManager = {
         prevAction: selfPrevAction,
         follows: (...moves: string[]) => isOneOfMoves(selfPrevAction, moves),
         nextAction: activeState.nextUnitActions?.[activeUnitName] ?? null,
+        // On field: as the row starts. Off field: as it left, until its combo window ends.
+        get isMidair() {
+          const stance = activeState.unit === activeUnitName ? activeState.entryStance || activeState.stance
+            : selfPrevAction ? returningStance(activeState, activeUnitName, activeState.gameTimeStart || 0) : undefined;
+          return (stance || CHARACTER_DEFAULTS.defaultStance) === 'Midair';
+        },
         sequence: currentSequence,
         mode: currentMode,
         energy: readResource(activeState, 'energy', activeUnitName),
@@ -168,7 +175,7 @@ export const ContextManager = {
         self: selfContext,
         active: { name: onFieldUnit },
         // The hit an OnHit/AfterHit rule is checking (TimelineEngine sets it as each hit lands).
-        hit: { onField: !!activeState._hit?.onField, inFreeze: !!activeState._hit?.inFreeze },
+        hit: { onField: !!activeState._hit?.onField, inFreeze: !!activeState._hit?.inFreeze, latestCast: !!activeState._hit?.latestCast },
         // Times are frames; cooldowns are seconds.
         move: {
           id: actionId,

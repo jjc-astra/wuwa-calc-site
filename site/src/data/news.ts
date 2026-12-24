@@ -19,6 +19,10 @@ export const MAX_NEWS = 8;
 
 export const NEWS: NewsItem[] = [
   {
+    date: '2026-12-24', kind: 'improved', title: 'Lynae and Denia accuracy', view: 'builder',
+    text: "Lynae's leaps and mid-air heavy and Denia's Erosion Field now follow their kits. The Mechanics Builder also gains conditions for being in mid-air and for a move's latest cast."
+  },
+  {
     date: '2026-12-24', kind: 'improved', title: 'Smoother repeat blocks', view: 'calculator',
     text: 'Moving, pasting or adding rows now keeps repeat blocks intact, and rows can be dropped straight into the start or end of one.'
   },
