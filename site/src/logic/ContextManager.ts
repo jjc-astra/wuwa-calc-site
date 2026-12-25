@@ -134,7 +134,7 @@ export const ContextManager = {
         // On field: as the row starts. Off field: as it left, until its combo window ends.
         get isMidair() {
           const stance = activeState.unit === activeUnitName ? activeState.entryStance || activeState.stance
-            : selfPrevAction ? returningStance(activeState, activeUnitName, activeState.gameTimeStart || 0) : undefined;
+            : selfPrevAction ? returningStance(activeState, activeUnitName, activeState.timeStart || 0) : undefined;
           return (stance || CHARACTER_DEFAULTS.defaultStance) === 'Midair';
         },
         sequence: currentSequence,

@@ -70,8 +70,9 @@ export interface TeamDmgSlice {
 export interface ContributionForWindow {
   team: TeamDmgSlice[];
   units: Record<string, CastTypeSlice[]>;
-  // On-field seconds per unit, and the window length.
+  // On-field seconds per unit, the waits between moves, and the window length.
   fieldTime?: Record<string, number>;
+  waitTime?: number;
   duration?: number;
 }
 

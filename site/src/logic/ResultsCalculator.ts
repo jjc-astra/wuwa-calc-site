@@ -394,17 +394,23 @@ function buildAllDmgOverTime(sim: Simulated, bossMaxHp: number): DmgOverTimeSet 
   return series;
 }
 
-// On-field seconds per unit within (start, end]. Simultaneous rows don't take the field.
-function fieldTimeInWindow(rows: any[], start: number, end: Frames, divisor: number): Record<string, number> {
+// Seconds within (start, end]: each unit's on field, and the waits between moves (no unit's).
+// Simultaneous rows don't take the field.
+function fieldTimeInWindow(rows: any[], start: number, end: Frames, divisor: number): Required<Pick<ContributionForWindow, 'fieldTime' | 'waitTime'>> {
   const frames: Record<string, number> = {};
+  let waited = 0;
+  const inWindow = (from: number, to: number) => Math.max(0, Math.min(end, to) - Math.max(start, from));
+  const toSeconds = (f: number) => framesToSeconds(toFrames(f)) / divisor;
   rows.forEach((row, i) => {
     if (!row?.unit || (row.timing === 'Simultaneous' && i > 0)) return;
     const rowStart = row.gameTimeStart || 0;
-    const from = Math.max(start, rowStart - (row.waitTime || 0));
-    const to = Math.min(end, rowStart + (row.gameTimePassed || 0));
-    if (to > from) frames[row.unit] = (frames[row.unit] || 0) + (to - from);
+    // Holding a move is the unit acting.
+    const castFrom = rowStart - (row.holdWaitTime || 0);
+    waited += inWindow(rowStart - (row.waitTime || 0), castFrom);
+    const acting = inWindow(castFrom, rowStart + (row.gameTimePassed || 0));
+    if (acting > 0) frames[row.unit] = (frames[row.unit] || 0) + acting;
   });
-  return Object.fromEntries(Object.entries(frames).map(([unit, f]) => [unit, framesToSeconds(toFrames(f)) / divisor]));
+  return { fieldTime: Object.fromEntries(Object.entries(frames).map(([unit, f]) => [unit, toSeconds(f)])), waitTime: toSeconds(waited) };
 }
 
 function buildContributionForWindow(windowHits: RotationHit[], teamNames: string[], divisor: number): ContributionForWindow {
@@ -442,7 +448,7 @@ function buildAllContribution(sim: Simulated): Record<DpsWindowKey, Contribution
     const divisor = key === 'avgLoop' ? avgLoopUnits(run) : 1;
     contribution[key] = {
       ...buildContributionForWindow(span ? windowedHits(hits, span.start, span.end) : [], sim.teamNames, divisor),
-      fieldTime: span ? fieldTimeInWindow(rows, span.start, span.end, divisor) : {},
+      ...(span ? fieldTimeInWindow(rows, span.start, span.end, divisor) : { fieldTime: {}, waitTime: 0 }),
       duration: span ? framesToSeconds(span.length) / divisor : 0
     };
   }

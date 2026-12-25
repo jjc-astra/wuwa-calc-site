@@ -19,6 +19,14 @@ export const MAX_NEWS = 8;
 
 export const NEWS: NewsItem[] = [
   {
+    date: '2026-12-25', kind: 'new', title: 'Difficulty and wait time in results', view: 'calculator',
+    text: "The calculator's results now rate how hard your rotation is to play, and Rotation Time shows waiting on its own instead of counting it for a character."
+  },
+  {
+    date: '2026-12-25', kind: 'new', title: 'New Denia rotations', view: 'rankings',
+    text: 'Optimized rotations for Denia, Lynae and Mornye, at S0 and at S6 Denia.'
+  },
+  {
     date: '2026-12-24', kind: 'improved', title: 'Lynae and Denia accuracy', view: 'builder',
     text: "Lynae's leaps and mid-air heavy and Denia's Erosion Field now follow their kits. The Mechanics Builder also gains conditions for being in mid-air and for a move's latest cast."
   },

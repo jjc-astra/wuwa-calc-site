@@ -3,11 +3,11 @@ import { useResultsSource } from './ResultsSource';
 import { DataLoader } from '../../utils/DataLoader';
 import type { DpsWindowKey } from '../../types/results';
 import { DEFAULT_BREAKDOWN_WINDOW, shownWindow } from '../../data/dpsWindows';
-import { charThemeVars } from '../../utils/Common';
+import { charThemeVars, tip } from '../../utils/Common';
 import { formatSeconds } from '../../utils/Frames';
 import { DpsWindowSelect } from './DpsWindowSelect';
 
-// Window length and each unit's on-field time.
+// Window length, each unit's on-field time, and the waits.
 export const RotationTimePanel: React.FC = () => {
   const { units, results, isStale } = useResultsSource();
   const [pickedWindow, setDpsType] = useState<DpsWindowKey>(DEFAULT_BREAKDOWN_WINDOW);
@@ -37,6 +37,12 @@ export const RotationTimePanel: React.FC = () => {
             </span>
           </div>
         ))}
+        {!!forWindow?.waitTime && (
+          <div className="rotation-time-row" {...tip('Time between moves: cooldowns, resources, animation locks and reactions')}>
+            <span className="dps-row-label caps-label">Waiting</span>
+            <span className="dps-row-value">{formatSeconds(forWindow.waitTime)}</span>
+          </div>
+        )}
       </div>
     </div>
   );

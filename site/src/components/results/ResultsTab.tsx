@@ -1,6 +1,7 @@
 import React from 'react';
 import { useResultsSource } from './ResultsSource';
 import { DpsPanel } from './DpsPanel';
+import { DifficultyPanel } from './DifficultyPanel';
 import { RotationTimePanel } from './RotationTimePanel';
 import { DmgOverTimeChart } from './DmgOverTimeChart';
 import { TeamContributionPanel } from './TeamContributionPanel';
@@ -29,6 +30,7 @@ export const ResultsGrid: React.FC = () => {
       <DpsPanel />
       <DmgOverTimeChart />
       <RotationTimePanel />
+      <DifficultyPanel />
       <TeamContributionPanel />
       <SubstatWorthChart />
     </div>

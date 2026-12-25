@@ -281,7 +281,7 @@ export class TimelineEngineClass {
       this._preCastOnField = prevData.unit || undefined;
 
       if (!currentData.unit) {
-        this._applyInheritance(currentData, prevData, accumulatedGameTime, team);
+        this._applyInheritance(currentData, prevData, accumulatedTime, accumulatedGameTime, team);
         currentData.timeStart = accumulatedTime;
         currentData.gameTimeStart = accumulatedGameTime;
         if (this._run.dropdownSnapshots) currentData.dropdownState = plainCopy(currentData, ROW_LINK_KEYS);
@@ -317,7 +317,7 @@ export class TimelineEngineClass {
       currentData.input = binding?.input;
       currentData.inputType = binding?.inputType;
 
-      this._applyInheritance(currentData, prevData, accumulatedGameTime, team);
+      this._applyInheritance(currentData, prevData, accumulatedTime, accumulatedGameTime, team);
 
       if (i === 0) {
         activeTeam.forEach(charName => {
@@ -364,7 +364,7 @@ export class TimelineEngineClass {
       currentData.cdWaitTime = wCD;
       // A returning unit can land during the wait.
       if (currentData._isReturning && finalWaitTime > 0) {
-        currentData.stance = returningStance(currentData, currentData.unit, accumulatedGameTime + finalWaitTime) || CHARACTER_DEFAULTS.defaultStance;
+        currentData.stance = returningStance(currentData, currentData.unit, accumulatedTime + finalWaitTime) || CHARACTER_DEFAULTS.defaultStance;
         currentData.entryStance = currentData.stance;
       }
       // An Animation Lock is waited out back on field: hits landing in it are on-field hits, and the
@@ -438,12 +438,14 @@ export class TimelineEngineClass {
           if (appliedDelay > 0) {
             finalWaitTime += appliedDelay;
             currentData.waitTime = finalWaitTime;
+            currentData.holdWaitTime = appliedDelay;
             holdWaitReasons.push({ label: 'Manual Hold Wait', valueFrames: toFrames(appliedDelay) });
           }
           // Manual mode: an auto-search miss isn't an error.
         } else if (holdReachable && holdReleaseDelay > 0) {
           finalWaitTime += holdReleaseDelay;
           currentData.waitTime = finalWaitTime;
+          currentData.holdWaitTime = holdReleaseDelay;
           holdWaitReasons.push({ label: mode === 'clamp' ? 'Forte Full Wait' : 'Forte Window Wait', valueFrames: toFrames(holdReleaseDelay) });
         } else if (!holdReachable) {
           // Unreachable target; reported by _runValidation.
@@ -523,7 +525,7 @@ export class TimelineEngineClass {
       // Stance changes still to come in the animation that plays out off-field after a swap.
       const offFieldChanges = sortedStanceChanges(dbMove)
         .filter(change => change.frame > currentData.duration && change.frame <= currentData.animationCommitment);
-      currentData._offFieldStance = offFieldChanges.length > 0 ? { start: currentData.gameTimeStart, changes: offFieldChanges } : undefined;
+      currentData._offFieldStance = offFieldChanges.length > 0 ? { start: currentData.timeStart, changes: offFieldChanges } : undefined;
 
       // A simultaneous-only move has no animation: it leaves the unit's current one in place.
       if (!dbMove.simultaneous) {
@@ -633,7 +635,7 @@ export class TimelineEngineClass {
     const emptyRow = activeRows[activeRows.length - 1];
     if (activeRows.length > 1) {
       const lastActive = activeRows[activeRows.length - 2];
-      this._applyInheritance(emptyRow, lastActive, accumulatedGameTime, team);
+      this._applyInheritance(emptyRow, lastActive, accumulatedTime, accumulatedGameTime, team);
       emptyRow.prevRow = lastActive;
       emptyRow.gameTimeStart = accumulatedGameTime;
       emptyRow.timeStart = accumulatedTime;
@@ -787,7 +789,7 @@ export class TimelineEngineClass {
     return activeTeam;
   }
 
-  _applyInheritance(currentData: any, prevData: any, currentTime: number, team: any[]): void {
+  _applyInheritance(currentData: any, prevData: any, realTime: number, currentTime: number, team: any[]): void {
     if (!prevData) return;
     currentData.unitCombos = { ...(prevData.unitCombos || {}) };
     const defaultBossHp = this._enemyConfig.hp > 0 ? this._enemyConfig.hp : ENEMY_DEFAULTS.hp;
@@ -837,7 +839,7 @@ export class TimelineEngineClass {
       const myCombo = prevData.unitCombos?.[currentData.unit];
       const isDuringCombo = myCombo && currentTime <= myCombo.expiration;
       currentData._isReturning = !!isDuringCombo && !isIntro;
-      const swapInStance = isDuringCombo ? returningStance(currentData, currentData.unit, currentTime) : prevData.stance;
+      const swapInStance = isDuringCombo ? returningStance(currentData, currentData.unit, realTime) : prevData.stance;
       currentData.stance = (!isIntro && swapInStance) || CHARACTER_DEFAULTS.defaultStance;
     } else {
       currentData.stance = prevData.stance || CHARACTER_DEFAULTS.defaultStance;
@@ -941,6 +943,7 @@ export class TimelineEngineClass {
       // Extends the paused move and its unit's lock.
       if (isAnimating) {
         animation.end += motionStop;
+        if (animation.row._offFieldStance) animation.row._offFieldStance.start += motionStop;
         unitBusyUntil[unit] = Math.max(unitBusyUntil[unit] || 0, animation.end);
       }
       if (visibleFrames > 0) {

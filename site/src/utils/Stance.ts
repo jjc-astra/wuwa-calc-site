@@ -19,7 +19,7 @@ export function sortedStanceChanges(node: MechanicNode): Array<{ stance: StanceC
     .sort((a, b) => a.frame - b.frame);
 }
 
-/** An off-field unit's stance: as it left, plus changes its off-field animation has reached by `now`. */
+/** An off-field unit's stance: as it left, plus changes its off-field animation has reached by `now` (real time; motion stops push `start` back). */
 export function returningStance(state: any, unit: string, now: number): string | undefined {
   let stance = state.unitStances?.[unit];
   const track = state.unitOffFieldStances?.[unit];
