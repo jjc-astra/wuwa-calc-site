@@ -809,7 +809,7 @@ export const DIAGRAMS = {
       direction TB
       J1["jobForConfig: the chosen set build's submissions;<br/>pickRotationEntry: highest sequence ≤ the selection<br/>(else the lowest), then the selected weapons,<br/>then the picked rotation; buildTeam applies sequence,<br/>weapon, rank, echo build"]:::logic
       J1 --> J2["selected + comparison rows: S0–S6; echo builds<br/>43311 (each 3-cost pair of Ele, scalar and stats<br/>the kit scales with, e.g. ER), 44111, 41111<br/>(+ submitted); set builds<br/>(if 2+); weapons (team's, added, selected) at<br/>each end of the rank range"]:::logic
-      J4["teamDefs: a row per team, over all its rotations'<br/>ranked results; no jobs"]:::logic
+      J4["teamDefs: a row per team, over its S0 rotations'<br/>ranked results; no jobs"]:::logic
       J2 --> J3["+ the default view's jobs; a job key =<br/>what would calculate differently"]:::logic
     end
     Page --> Cfg --> Jobs

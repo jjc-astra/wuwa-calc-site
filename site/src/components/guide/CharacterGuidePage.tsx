@@ -182,6 +182,7 @@ const GuideContent: React.FC<GuideContentProps> = ({ character, entries, guideEn
   const defaultJob = defaultView?.selectedJob ?? null;
 
   const teamDefList = useMemo(() => teamDefs(groups), [groups]);
+  const teamCount = new Set(groups.map(g => g.label)).size;
   // Shown view first, then the default view (also the Rankings baseline).
   const allJobs = useMemo(() => [...(view?.jobs ?? []), ...(defaultView?.jobs ?? [])], [view, defaultView]);
 
@@ -234,7 +235,7 @@ const GuideContent: React.FC<GuideContentProps> = ({ character, entries, guideEn
         <div className="guide-hero-text">
           <h2>{character}</h2>
           <span className="text-dim">
-            {DataLoader.characterDB[character]?.element} · {DataLoader.characterDB[character]?.weaponType} · {teamDefList.length} ranked team{teamDefList.length === 1 ? '' : 's'}
+            {DataLoader.characterDB[character]?.element} · {DataLoader.characterDB[character]?.weaponType} · {teamCount} ranked team{teamCount === 1 ? '' : 's'}
           </span>
         </div>
         {summaries.pending > 0 && (
@@ -266,6 +267,7 @@ const GuideContent: React.FC<GuideContentProps> = ({ character, entries, guideEn
               measure={measure}
               defs={teamDefList}
               selected={selectedJob.entry}
+              selectedTeam={group.label}
               onSelect={(entryGroup, entry) => setPicked(configFromEntry(entryGroup, entry))}
             />
             <GuideConfigPanel

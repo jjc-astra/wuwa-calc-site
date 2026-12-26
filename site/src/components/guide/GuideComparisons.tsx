@@ -79,9 +79,11 @@ function useFittingRows(cardRef: React.RefObject<HTMLDivElement | null>, rowCoun
 
 export const TeamComparison: React.FC<Pick<SectionProps, 'unit' | 'measure'> & {
   defs: TeamDef[];
+  // May be above S0, so not listed itself.
   selected: GuideEntry;
+  selectedTeam: string;
   onSelect: (group: GuideTeamGroup, entry: GuideEntry) => void;
-}> = ({ unit, measure, defs, selected, onSelect }) => {
+}> = ({ unit, measure, defs, selected, selectedTeam, onSelect }) => {
   const cardRef = useRef<HTMLDivElement>(null);
   const [extra, setExtra] = useState(0);
   const shown = useFittingRows(cardRef, defs.length) + extra;
@@ -98,7 +100,7 @@ export const TeamComparison: React.FC<Pick<SectionProps, 'unit' | 'measure'> & {
       tag: entry.difficulty && formatStars(entry.difficulty.stars),
       isSelected: entry.id === selected.id
     })).sort(bestFirst);
-    const team = { label: def.label, labelTooltip: def.label, isSelected: rotations.some(r => r.isSelected) };
+    const team = { label: def.label, labelTooltip: def.label, isSelected: def.key === selectedTeam };
     if (rotations.length === 1) {
       const [{ entry, detail }] = def.rotations;
       return { ...rotations[0], ...team, tag: rotationTypeLabel(entry.rotationType, entry.difficulty), tagTooltip: detail || undefined };
@@ -114,20 +116,24 @@ export const TeamComparison: React.FC<Pick<SectionProps, 'unit' | 'measure'> & {
       children: rotations
     };
   }).sort(bestFirst);
-  // The selected team is always listed.
+  // An unlisted selection compares against its team's best S0 rotation, else the top team.
+  const isListed = defs.some(def => def.rotations.some(({ entry }) => entry.id === selected.id));
+  const baselineRow = rows.find(row => row.isSelected) ?? rows[0];
+  const baseline = isListed ? valueOf(selected) : baselineRow && best(baselineRow);
+  // The selected team stays in view.
   const selectedIsPastEnd = rows.findIndex(row => row.isSelected) >= shown;
   const visible = rows.filter((row, i) => i < (selectedIsPastEnd ? shown - 1 : shown) || row.isSelected);
 
   return (
     <div ref={cardRef} className="results-card guide-cmp-card guide-team-cmp">
       <div className="results-card-header">
-        <span {...tip('Results from Rankings, at each rotation\'s own investment')}>Team Comparison</span>
+        <span {...tip('S0 results from Rankings, at each rotation\'s own weapons')}>Team Comparison</span>
       </div>
       <ComparisonTable
         columns={[{ label: scopeLabel(measure.scope) }]}
         rows={visible}
         unitLabel={measure.metric.toUpperCase()}
-        baseline={valueOf(selected)}
+        baseline={baseline}
         onSelectRow={key => {
           const picked = defs.flatMap(d => d.rotations).find(({ entry }) => entry.id === key);
           if (picked) onSelect(picked.group, picked.entry);

@@ -310,31 +310,32 @@ const withSlot = (config: GuideConfig, unitIdx: number, patch: Partial<GuideConf
 export interface TeamDef {
   key: string;
   label: string;
-  // Every ranked rotation of the team, any style.
+  // The team's ranked S0 rotations, any style.
   rotations: Array<{ entry: GuideEntry; group: GuideTeamGroup; detail: string }>;
 }
 
-/** The unit's teams with their ranked rotations. */
+// Free sequences don't count.
+const isS0 = (entry: GuideEntry): boolean => entryFits(entry, []);
+
+/** The unit's teams with their ranked S0 rotations. */
 export function teamDefs(groups: GuideTeamGroup[]): TeamDef[] {
   const teams = new Map<string, GuideTeamGroup[]>();
   groups.forEach(group => teams.set(group.label, [...(teams.get(group.label) ?? []), group]));
-  return Array.from(teams, ([label, styles]) => {
-    const all = styles.flatMap(group => group.entries.map(entry => ({ entry, group })));
+  return Array.from(teams).flatMap(([label, styles]) => {
+    const all = styles.flatMap(group => group.entries.filter(isS0).map(entry => ({ entry, group })));
+    if (all.length === 0) return [];
     // Slots whose set build isn't the same in every rotation.
     const varied = all[0].entry.team.map((_, i) => new Set(all.map(({ entry }) => setSignatureOf(entry.team[i]))).size > 1);
-    return {
+    return [{
       key: label,
       label,
       rotations: all.map(rotation => ({
         ...rotation,
         detail: rotation.entry.team
-          .flatMap((slot, i) => [
-            ...(slotCounts(slot.character) && rotation.entry.sequences[i] ? [`${slot.character} S${rotation.entry.sequences[i]}`] : []),
-            ...(slot.character && varied[i] ? [`${slot.character}: ${setDetailOf(slot)}`] : [])
-          ])
+          .flatMap((slot, i) => (slot.character && varied[i] ? [`${slot.character}: ${setDetailOf(slot)}`] : []))
           .join(' · ')
       }))
-    };
+    }];
   });
 }
 
