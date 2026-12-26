@@ -12,11 +12,12 @@ const INPUT_OPTIONS: DropdownOption[] = ['Basic', 'Skill', 'Jump', 'Dodge', 'Lib
 // Alternate inputs: a press, or a hold carried on from the previous move.
 const ALT_INPUT_TYPE_OPTIONS: DropdownOption[] = [{ value: '', label: 'Press' }, { value: 'Hold', label: 'Hold (carried on)' }];
 
-// Grounded (green) / Midair (red) over the move; "Any" is hatched.
+// Grounded (green) / Midair (red) over the move, without the conditional changes; "Any" is hatched.
 const StanceBar: React.FC<{ data: MechanicNode; changes: StanceChange[] }> = ({ data, changes }) => {
   const duration = typeof data.actionDuration === 'number' ? data.actionDuration : 0;
   const cancelFrames = (data.cancelTimings || []).map(ct => ct.time);
   const ordered = changes
+    .filter(c => !c.triggerRule?.trim())
     .map(c => ({ stance: c.stance, frame: stanceChangeFrames(c) }))
     .sort((a, b) => a.frame - b.frame);
   const max = Math.max(duration, ...cancelFrames, ...ordered.map(c => c.frame), 1);
@@ -126,6 +127,7 @@ export const InputsPhysicsPanel: React.FC<InputsPhysicsPanelProps> = ({ data, up
             <th>Change</th>
             <th>Stance</th>
             <th>Frame</th>
+            <th {...tip('Optional. The change only happens if this is true as the move starts.')}>Condition</th>
             <th />
           </tr>
         </thead>
@@ -145,6 +147,7 @@ export const InputsPhysicsPanel: React.FC<InputsPhysicsPanelProps> = ({ data, up
               />
             </td>
             <td><span className="dim">0f</span></td>
+            <td />
             <td />
           </tr>
           {changes.map((c, i) => (
@@ -175,6 +178,15 @@ export const InputsPhysicsPanel: React.FC<InputsPhysicsPanelProps> = ({ data, up
                     setChanges(changes.map((x, j) => (j === i ? { ...x, time: framesOrDsl } : x)));
                   }}
                   placeholder="0f"
+                />
+              </td>
+              <td className="mech-stance-rule">
+                <AutocompleteInput
+                  mode="general"
+                  className="mech-mini-input-wide"
+                  value={c.triggerRule || ''}
+                  onValueChange={val => setChanges(changes.map((x, j) => (j === i ? { ...x, triggerRule: val || undefined } : x)))}
+                  placeholder="Always"
                 />
               </td>
               <td>

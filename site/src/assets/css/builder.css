@@ -989,6 +989,12 @@
     width: 100%;
     max-width: none;
 }
+/* Takes the row's spare width; a long condition scrolls inside its field. */
+.builder-view .mech-stance-table .mech-stance-rule {
+    width: 100%;
+    min-width: 7.5rem;
+    max-width: 0;
+}
 
 .builder-view .mech-hit-table {
     width: auto;

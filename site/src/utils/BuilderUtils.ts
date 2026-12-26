@@ -37,7 +37,11 @@ export const BuilderUtils = {
       if (node.stanceReq && node.stanceReq !== 'Any') clean.stanceReq = node.stanceReq;
       const stanceChanges = getStanceChanges(node);
       if (stanceChanges.length > 0) {
-        clean.stanceChanges = stanceChanges.map(c => ({ stance: c.stance, time: CommonUtils.parseMixed(c.time) ?? 0 }));
+        clean.stanceChanges = stanceChanges.map(c => ({
+          stance: c.stance,
+          time: CommonUtils.parseMixed(c.time) ?? 0,
+          ...(c.triggerRule?.trim() && { triggerRule: c.triggerRule.trim() })
+        }));
       }
 
       if (node.inputType === 'Release') {

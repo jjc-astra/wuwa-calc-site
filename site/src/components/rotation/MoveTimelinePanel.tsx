@@ -6,7 +6,7 @@ import { TooltipManager, charThemeVars, tip, tooltipLine } from '../../utils/Com
 import { GAME_DEFAULTS } from '../../data/db';
 import { TWO_MIN, timingLabel } from '../../logic/rotationRows';
 import { sortedPrioritySteps } from '../../logic/engineValues';
-import { sortedStanceChanges } from '../../utils/Stance';
+import { sortedStanceChanges, type TimedStance } from '../../utils/Stance';
 import { formatFramesAsClock, formatFramesAsSeconds, frozenFramesWithin, hitFrameOffsets, toFrames } from '../../utils/Frames';
 import { useTimelineViewStore } from '../../store/useTimelineViewStore';
 import { resolveDefaultNum } from '../builder/mechanicNodeHelpers';
@@ -142,7 +142,7 @@ export const MoveTimelinePanel: React.FC<MoveTimelinePanelProps> = ({ row, onInp
   ].sort((a, b) => a.from - b.from);
 
   // --- Stance lane: as the builder draws it (the move's requirement, then its changes) ---
-  const changes = move ? sortedStanceChanges(move) : [];
+  const changes: TimedStance[] = row._stanceChanges || (move ? sortedStanceChanges(move) : []);
   const stance: Segment[] = [];
   let stanceFrom = 0;
   let current = move?.stanceReq || 'Any';

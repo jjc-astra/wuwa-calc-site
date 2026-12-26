@@ -12,9 +12,15 @@ export function getStanceChanges(node: MechanicNode): StanceChange[] {
 
 export const stanceChangeFrames = (change: StanceChange): number => parseFloat(String(change.time)) || 0;
 
-// By time; ties keep authored order.
-export function sortedStanceChanges(node: MechanicNode): Array<{ stance: StanceChange['stance']; frame: number }> {
+export interface TimedStance {
+  stance: StanceChange['stance'];
+  frame: number;
+}
+
+/** The stance changes `applies` accepts (default: all), by time; ties keep authored order. */
+export function sortedStanceChanges(node: MechanicNode, applies: (change: StanceChange) => boolean = () => true): TimedStance[] {
   return getStanceChanges(node)
+    .filter(applies)
     .map(c => ({ stance: c.stance, frame: stanceChangeFrames(c) }))
     .sort((a, b) => a.frame - b.frame);
 }

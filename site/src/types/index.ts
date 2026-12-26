@@ -146,6 +146,9 @@ export interface HoldConfig {
 export interface StanceChange {
   stance: 'Grounded' | 'Midair';
   time: Frames | string;
+  // Only applies when this holds as the move starts.
+  triggerRule?: string;
+  _compiledRule?: any;
 }
 
 export interface CancelTiming {

@@ -20,7 +20,7 @@ import { calculateEchoStatsForSlot } from '../store/useRosterStore';
 import { CHARACTER_DEFAULTS, DEFAULT_SWAP_TIMING, ENEMY_DEFAULTS, GAME_DEFAULTS, MECHANICS_NOTATION, SIM_CONSTANTS } from '../data/db';
 import type { Effect, MechanicNode, HoldConfig, MoveOrigin, EnemyStats, InputBinding, RunOptions } from '../types';
 import { bindingKey, bindingsOf, continuesHold, isMashable, resolveRowBinding } from './inputBindings';
-import { returningStance, sortedStanceChanges } from '../utils/Stance';
+import { returningStance, sortedStanceChanges, type TimedStance } from '../utils/Stance';
 import { type Frames, toFrames, roundFrames, secondsToFrames, framesToSeconds, formatFramesAsSeconds, frozenFramesWithin, hitFrameOffsets } from '../utils/Frames';
 
 const hitsText = (n: number): string => `${n} hit${n === 1 ? '' : 's'}`;
@@ -453,6 +453,7 @@ export class TimelineEngineClass {
         }
       }
 
+      currentData._stanceChanges = this._stanceChanges(currentData, dbMove, team);
       const timings = this._resolveTimings(currentData, dbMove, team);
       let duration = timings.duration;
       let animationCommitment = timings.animationCommitment;
@@ -495,7 +496,7 @@ export class TimelineEngineClass {
       if (dbMove.stanceReq && dbMove.stanceReq !== 'Any') currentData.stance = dbMove.stanceReq;
 
       // Stance changes that play out before the cancel/swap; the last sets the end stance.
-      for (const change of sortedStanceChanges(dbMove)) {
+      for (const change of currentData._stanceChanges as TimedStance[]) {
         if (currentData.duration >= change.frame) currentData.stance = change.stance;
       }
 
@@ -523,7 +524,7 @@ export class TimelineEngineClass {
       }
 
       // Stance changes still to come in the animation that plays out off-field after a swap.
-      const offFieldChanges = sortedStanceChanges(dbMove)
+      const offFieldChanges = (currentData._stanceChanges as TimedStance[])
         .filter(change => change.frame > currentData.duration && change.frame <= currentData.animationCommitment);
       currentData._offFieldStance = offFieldChanges.length > 0 ? { start: currentData.timeStart, changes: offFieldChanges } : undefined;
 
@@ -1149,7 +1150,7 @@ export class TimelineEngineClass {
       let stance = moveData.stanceReq && moveData.stanceReq !== 'Any'
         ? moveData.stanceReq
         : currentData.entryStance || currentData.stance || CHARACTER_DEFAULTS.defaultStance;
-      for (const change of sortedStanceChanges(moveData)) {
+      for (const change of currentData._stanceChanges as TimedStance[]) {
         if (time >= change.frame) stance = change.stance;
       }
       return stance;
@@ -1778,6 +1779,12 @@ export class TimelineEngineClass {
     if (!holder) this._hitConditions.set(hit.originMoveData, holder = {});
     const onHit: RuleEvent[] = [{ type: 'OnHit', modifiers: hit.hitModifiers, unit: hit.origin.caster }];
     return this._evaluateRule(holder, rule, { ...hitState(currentData, hit.originRow), _hit: hitInfo }, hit.origin.caster, team, onHit) ?? true;
+  }
+
+  // The move's stance changes whose condition holds as it starts.
+  _stanceChanges(currentData: any, move: MechanicNode, team: any[]): TimedStance[] {
+    return sortedStanceChanges(move, change =>
+      !change.triggerRule?.trim() || !!this._evaluateRule(change, change.triggerRule, currentData, currentData.unit, team));
   }
 
   // Evaluates a trigger rule, compiling and caching it on `holder`. null if no usable rule.

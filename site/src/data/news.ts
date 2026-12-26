@@ -19,6 +19,10 @@ export const MAX_NEWS = 8;
 
 export const NEWS: NewsItem[] = [
   {
+    date: '2026-12-26', kind: 'improved', title: 'More accurate mid-air timing', view: 'builder',
+    text: 'Every character now leaves and returns to the ground at the right moment in each move, and a Tune Break brings them back down, so warnings and rankings are more accurate.'
+  },
+  {
     date: '2026-12-25', kind: 'new', title: 'Difficulty and wait time in results', view: 'calculator',
     text: "The calculator's results now rate how hard your rotation is to play, and Rotation Time shows waiting on its own instead of counting it for a character."
   },
